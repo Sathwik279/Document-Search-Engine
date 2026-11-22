@@ -6,6 +6,7 @@ const SearchTokenizer = require("../search/tokenizer.js");
 const TrigramIndex = require("../search/trigram-index.js");
 const SearchIndexBuilder = require("../search/index-builder.js");
 const SearchQueryExecutor = require("../search/query-executor.js");
+const ForwardIndex = require("../search/forward-index.js");
 
 test("tokenizer uses ASCII alphanumerics and retains offsets and ordinals", () => {
   assert.deepEqual(Array.from(SearchTokenizer.tokenizePage("Apple, café42!")), [
@@ -34,6 +35,29 @@ test("index builder creates a searchable index and reports character count", asy
     result.permutermIndex.prefixSearch("le$app").map(({ term }) => term),
     ["apple"]
   );
+});
+
+test("forward index stores term frequencies, lengths, and document frequencies", () => {
+  const forwardIndex = ForwardIndex.fromPageTexts([
+    "memory memory RAM",
+    "heap memory allocation"
+  ]);
+
+  assert.equal(forwardIndex.documentCount, 2);
+  assert.equal(forwardIndex.averageDocumentLength, 3);
+  assert.equal(forwardIndex.getTermFrequency(1, "memory"), 2);
+  assert.equal(forwardIndex.getTermFrequency(2, "heap"), 1);
+  assert.equal(forwardIndex.documentFrequency.get("memory"), 2);
+  assert.equal(forwardIndex.documentFrequency.get("ram"), 1);
+  assert.equal(forwardIndex.documentLengths.get(1), 3);
+  assert.equal(forwardIndex.documentLengths.get(2), 3);
+
+  const restored = ForwardIndex.deserialize(
+    JSON.parse(JSON.stringify(forwardIndex.serialize()))
+  );
+  assert.equal(restored.getTermFrequency(1, "memory"), 2);
+  assert.equal(restored.documentFrequency.get("heap"), 1);
+  assert.equal(restored.averageDocumentLength, 3);
 });
 
 test("permuterm index stores rotations and restores rotation-to-term mappings", () => {

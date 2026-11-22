@@ -11,6 +11,9 @@
   const TrigramIndex =
     global.TrigramIndex ||
     (typeof require === "function" ? require("./trigram-index.js") : null);
+  const ForwardIndex =
+    global.ForwardIndex ||
+    (typeof require === "function" ? require("./forward-index.js") : null);
 
   async function build(pageTexts, options = {}) {
     if (
@@ -64,7 +67,15 @@
     }
 
     if (isCancelled()) return null;
-    return { index, permutermIndex, trigramIndex, indexedWordCount, extractedCharacterCount };
+    const forwardIndex = ForwardIndex.fromPageTexts(pageTexts);
+    return {
+      index,
+      permutermIndex,
+      trigramIndex,
+      forwardIndex,
+      indexedWordCount,
+      extractedCharacterCount
+    };
   }
 
   const builder = { build };
