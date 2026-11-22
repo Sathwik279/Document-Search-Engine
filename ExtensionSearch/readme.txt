@@ -293,6 +293,21 @@ persists a plain serialized copy and page text records locally; it does not make
 itself a disk-based tree, provide fixed-size block access, or change node
 operations into disk I/O.
 
+Search ranking modes
+--------------------
+The side panel supports five independently selectable modes:
+- Exact performs the existing phrase, prefix, wildcard, and spelling workflow.
+- BM25 ranks pages using term frequency, document frequency, and page length.
+- TF-IDF ranks pages by sparse normalized cosine similarity.
+- Related expands original query terms using sparse term vectors derived from
+  the forward index and shared document contexts.
+- Hybrid combines BM25 and related-TF-IDF rankings with Reciprocal Rank Fusion.
+
+The forward index stores one term-frequency map per page. It enables document
+length and term-document statistics without replacing the existing inverted,
+permuterm, or trigram indexes. Ranking modes return page scores and lazy-load
+snippets only when a page is expanded.
+
 Permissions, privacy, and limitations
 -------------------------------------
 - PDF fetching and parsing happen in the extension side panel using the active

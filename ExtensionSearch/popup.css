@@ -253,6 +253,25 @@ h1 {
   cursor: pointer;
 }
 
+.search-modes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 2px 0;
+  color: #7d8494;
+  font-size: 11px;
+}
+
+.search-modes select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border: 1px solid #dfe2ed;
+  border-radius: 9px;
+  background: #fff;
+  color: #4c5568;
+  font: inherit;
+}
+
 .results-section {
   display: flex;
   min-height: 180px;

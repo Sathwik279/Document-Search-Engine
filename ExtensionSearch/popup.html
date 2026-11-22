@@ -50,6 +50,16 @@
             disabled
           >
         </div>
+        <div class="search-modes" aria-label="Search mode">
+          <label for="search-mode">Mode</label>
+          <select id="search-mode">
+            <option value="exact">Exact</option>
+            <option value="bm25">BM25</option>
+            <option value="tfidf">TF-IDF</option>
+            <option value="related">Related</option>
+            <option value="hybrid" selected>Hybrid</option>
+          </select>
+        </div>
       </section>
 
       <section class="results-section" aria-labelledby="results-heading">
@@ -78,6 +88,7 @@
     <script src="search/bm25.js"></script>
     <script src="search/tfidf.js"></script>
     <script src="search/query-expansion.js"></script>
+    <script src="search/hybrid-search.js"></script>
     <script src="search/index-builder.js"></script>
     <script src="search/query-executor.js"></script>
     <script src="index-storage.js"></script>

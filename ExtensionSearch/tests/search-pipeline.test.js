@@ -10,6 +10,7 @@ const ForwardIndex = require("../search/forward-index.js");
 const Bm25 = require("../search/bm25.js");
 const Tfidf = require("../search/tfidf.js");
 const QueryExpansion = require("../search/query-expansion.js");
+const HybridSearch = require("../search/hybrid-search.js");
 
 test("tokenizer uses ASCII alphanumerics and retains offsets and ordinals", () => {
   assert.deepEqual(Array.from(SearchTokenizer.tokenizePage("Apple, café42!")), [
@@ -230,6 +231,32 @@ test("query expansion validates required indexes and supports stopword filtering
       { limit: 10, minimumDocumentFrequency: 2 }
     );
   assert.equal(related.some(({ term }) => term === "the"), false);
+});
+
+test("hybrid Reciprocal Rank Fusion merges independent rankings", () => {
+  const fused = HybridSearch.reciprocalRankFusion([
+    [{ page: 2, score: 5 }, { page: 1, score: 3 }],
+    [{ page: 1, score: 0.8 }, { page: 3, score: 0.7 }]
+  ], { limit: 3 });
+
+  assert.equal(fused[0].page, 1);
+  assert.equal(fused.length, 3);
+  assert.equal(fused.find(({ page }) => page === 1).sources.length, 2);
+  assert.deepEqual(
+    HybridSearch.reciprocalRankFusion(
+      [[{ page: 1 }]],
+      { limit: 1 }
+    ).map(({ page }) => page),
+    [1]
+  );
+  assert.throws(
+    () => HybridSearch.reciprocalRankFusion("not an array"),
+    /array/
+  );
+  assert.throws(
+    () => HybridSearch.reciprocalRankFusion([[{ score: 1 }]]),
+    /page/
+  );
 });
 
 test("permuterm index stores rotations and restores rotation-to-term mappings", () => {

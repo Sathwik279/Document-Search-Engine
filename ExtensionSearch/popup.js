@@ -6,17 +6,19 @@ const resultCountElement = document.getElementById("result-count");
 const documentTitleElement = document.getElementById("document-title");
 const documentLocationElement = document.getElementById("document-location");
 const refreshButton = document.getElementById("refresh-button");
+const searchModeSelect = document.getElementById("search-mode");
 
 let extractedCharacterCount = 0;
 let indexedPages = [];
 let invertedIndex = new StringBTree(2);
 let permutermIndex = new PermutermIndex(2);
 let trigramIndex = new TrigramIndex();
+let forwardIndex = null;
 let activeDocumentUrl = "";
 let activeTabId;
 let currentSearchId = 0;
 let currentLoadId = 0;
-const DOCUMENT_INDEX_VERSION = 8;
+const DOCUMENT_INDEX_VERSION = 9;
 
 function createLazyPageTextSource(url, pageCount) {
   return {
@@ -86,7 +88,8 @@ async function initializeIndex(pageTexts, documentInfo, loadId) {
     indexes: {
       terms: buildResult.index.serialize(),
       permuterm: buildResult.permutermIndex.serialize(),
-      trigrams: buildResult.trigramIndex.serialize()
+      trigrams: buildResult.trigramIndex.serialize(),
+      forward: buildResult.forwardIndex.serialize()
     },
     updatedAt: Date.now(),
     version: DOCUMENT_INDEX_VERSION
@@ -98,6 +101,7 @@ async function initializeIndex(pageTexts, documentInfo, loadId) {
   invertedIndex = buildResult.index;
   permutermIndex = buildResult.permutermIndex;
   trigramIndex = buildResult.trigramIndex;
+  forwardIndex = buildResult.forwardIndex;
   return true;
 }
 
@@ -116,6 +120,12 @@ function restoreIndex(record, loadId) {
   const restoredIndex = StringBTree.deserialize(record.indexes?.terms);
   const restoredPermutermIndex = PermutermIndex.deserialize(record.indexes?.permuterm);
   const restoredTrigramIndex = TrigramIndex.deserialize(record.indexes?.trigrams);
+  const restoredForwardIndex = record.indexes?.forward
+    ? ForwardIndex.deserialize(record.indexes.forward)
+    : null;
+  if (!restoredForwardIndex) {
+    throw new TypeError("The stored document index does not contain a forward index.");
+  }
   if (loadId !== currentLoadId) return false;
   indexedPages = record.pageTexts
     ? record.pageTexts
@@ -128,6 +138,7 @@ function restoreIndex(record, loadId) {
   invertedIndex = restoredIndex;
   permutermIndex = restoredPermutermIndex;
   trigramIndex = restoredTrigramIndex;
+  forwardIndex = restoredForwardIndex;
   return true;
 }
 
@@ -153,6 +164,13 @@ async function loadResultSnippets(card, result, loadId) {
       : await indexedPages.getPageText(result.page);
     if (loadId !== currentLoadId || !card.open) return;
     occurrences.replaceChildren();
+    if (result.occurrenceCount === 0) {
+      const rankedMessage = document.createElement("div");
+      rankedMessage.className = "occurrence-meta";
+      rankedMessage.textContent = "No exact phrase occurrence metadata for this ranking.";
+      occurrences.append(rankedMessage);
+      return;
+    }
     for (const [index, occurrence] of result.occurrences.entries()) {
       const occurrenceCard = document.createElement("article");
       occurrenceCard.className = "occurrence-card";
@@ -229,8 +247,8 @@ function renderResults(results, suggestions = []) {
     if (!result || !Array.isArray(result.occurrences)) {
       throw new TypeError("Each page result must include an occurrences array.");
     }
-    if (!Number.isInteger(result.occurrenceCount) || result.occurrenceCount < 1) {
-      throw new TypeError("Each search result must include a positive occurrenceCount.");
+    if (!Number.isInteger(result.occurrenceCount) || result.occurrenceCount < 0) {
+      throw new TypeError("Each search result must include a non-negative occurrenceCount.");
     }
     if (result.occurrenceCount !== result.occurrences.length) {
       throw new TypeError("Page occurrenceCount must match the number of occurrence results.");
@@ -245,9 +263,11 @@ function renderResults(results, suggestions = []) {
     const page = document.createElement("span");
     page.textContent = `Page ${result.page}`;
     const count = document.createElement("span");
-    count.textContent = `${result.occurrenceCount} ${
-      result.occurrenceCount === 1 ? "occurrence" : "occurrences"
-    }`;
+    count.textContent = Number.isFinite(result.score)
+      ? `Score ${result.score.toFixed(4)}`
+      : `${result.occurrenceCount} ${
+          result.occurrenceCount === 1 ? "occurrence" : "occurrences"
+        }`;
     metadata.append(page, count);
     summary.append(metadata);
     card.append(summary);
@@ -289,13 +309,65 @@ async function runSearch(rawQuery, persist = true) {
   }
 
   try {
-    const results = await SearchQueryExecutor.search(
-      invertedIndex,
-      permutermIndex,
-      indexedPages,
-      query,
-      { includeSnippets: false }
-    );
+    const mode = searchModeSelect.value;
+    let results;
+
+    if (mode === "exact") {
+      results = await SearchQueryExecutor.search(
+        invertedIndex,
+        permutermIndex,
+        indexedPages,
+        query,
+        { includeSnippets: false }
+      );
+    } else {
+      if (!forwardIndex) {
+        throw new Error("The forward index is not available for ranked search.");
+      }
+
+      if (mode === "bm25") {
+        results = Bm25.search(forwardIndex, query, { limit: 20 });
+      } else if (mode === "tfidf") {
+        results = Tfidf.search(forwardIndex, query, { limit: 20 });
+      } else if (mode === "related") {
+        results = QueryExpansion.search(
+          forwardIndex,
+          query,
+          { limit: 20 }
+        );
+      } else {
+        const bm25Results = Bm25.search(forwardIndex, query, { limit: 20 });
+        const relatedResults = QueryExpansion.search(
+          forwardIndex,
+          query,
+          { limit: 20 }
+        );
+        results = HybridSearch.reciprocalRankFusion(
+          [bm25Results, relatedResults],
+          { constant: 60, limit: 20 }
+        );
+      }
+
+      const exactMetadata = await SearchQueryExecutor.search(
+        invertedIndex,
+        permutermIndex,
+        indexedPages,
+        query,
+        { includeSnippets: false }
+      );
+      const exactByPage = new Map(
+        exactMetadata.map((result) => [result.page, result])
+      );
+      results = results.map((result) => {
+        const exact = exactByPage.get(result.page);
+        const occurrences = exact?.occurrences || [];
+        return {
+          ...result,
+          occurrenceCount: occurrences.length,
+          occurrences
+        };
+      });
+    }
     if (searchId !== currentSearchId || loadId !== currentLoadId) return;
     const suggestions = results.length === 0
       ? SearchQueryExecutor.suggest(invertedIndex, trigramIndex, query)
@@ -324,6 +396,10 @@ async function runSearch(rawQuery, persist = true) {
 }
 
 searchInput.addEventListener("input", () => {
+  void runSearch(searchInput.value);
+});
+
+searchModeSelect.addEventListener("change", () => {
   void runSearch(searchInput.value);
 });
 
