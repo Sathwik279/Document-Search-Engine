@@ -64,7 +64,7 @@ search/tokenizer.js
   lowercases them consistently. Each document token includes its zero-based
   character position and zero-based token ordinal within its page.
 
-search/trigram-index.js
+indexes/trigram-index.js
   Indexes every unique term by character trigrams (n = 3). When a query has no
   results, shared trigram postings form a candidate subset; terms with a Jaccard
   coefficient below 0.2 are discarded before bounded edit-distance ranking.
@@ -89,7 +89,7 @@ indexes/
   btree.js and permuterm-index.js. Phrase matching uses the term B-tree
   postings' token ordinals. The permuterm index resolves one-star wildcard
   patterns to candidate terms; the term B-tree then supplies their postings.
-  The trigram candidate index is implemented in search/trigram-index.js.
+  The trigram candidate index is implemented in indexes/trigram-index.js.
 
 indexes/btree.js
   Defines StringBTree and its node structure. The configurable order controls

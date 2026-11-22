@@ -1,7 +1,7 @@
 const { performance } = require("node:perf_hooks");
 const StringBTree = require("../indexes/btree.js");
 const PermutermIndex = require("../indexes/permuterm-index.js");
-const TrigramIndex = require("../search/trigram-index.js");
+const TrigramIndex = require("../indexes/trigram-index.js");
 const SearchIndexBuilder = require("../search/index-builder.js");
 const SearchQueryExecutor = require("../search/query-executor.js");
 

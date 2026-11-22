@@ -1,7 +1,7 @@
 (function exposeForwardIndex(global) {
   const SearchTokenizer =
     global.SearchTokenizer ||
-    (typeof require === "function" ? require("./tokenizer.js") : null);
+    (typeof require === "function" ? require("../search/tokenizer.js") : null);
 
   class ForwardIndex {
     constructor() {

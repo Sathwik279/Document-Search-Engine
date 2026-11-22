@@ -10,10 +10,10 @@
     (typeof require === "function" ? require("./tokenizer.js") : null);
   const TrigramIndex =
     global.TrigramIndex ||
-    (typeof require === "function" ? require("./trigram-index.js") : null);
+    (typeof require === "function" ? require("../indexes/trigram-index.js") : null);
   const ForwardIndex =
     global.ForwardIndex ||
-    (typeof require === "function" ? require("./forward-index.js") : null);
+    (typeof require === "function" ? require("../indexes/forward-index.js") : null);
 
   async function build(pageTexts, options = {}) {
     if (
