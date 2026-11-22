@@ -9,6 +9,7 @@ const SearchQueryExecutor = require("../search/query-executor.js");
 const ForwardIndex = require("../search/forward-index.js");
 const Bm25 = require("../search/bm25.js");
 const Tfidf = require("../search/tfidf.js");
+const QueryExpansion = require("../search/query-expansion.js");
 
 test("tokenizer uses ASCII alphanumerics and retains offsets and ordinals", () => {
   assert.deepEqual(Array.from(SearchTokenizer.tokenizePage("Apple, café42!")), [
@@ -153,6 +154,82 @@ test("TF-IDF supports top-k limits and rejects invalid sparse vectors", () => {
     () => Tfidf.sparseDot([], new Map()),
     /maps/
   );
+});
+
+test("query expansion derives explainable related terms from document vectors", () => {
+  const forwardIndex = ForwardIndex.fromPageTexts([
+    "RAM memory cache",
+    "RAM memory allocation",
+    "memory heap",
+    "heap garbage",
+    "allocation garbage"
+  ]);
+  const termVectors =
+    QueryExpansion.buildTermVectors(forwardIndex);
+
+  const related =
+    QueryExpansion.getRelatedTerms(
+      "ram",
+      termVectors,
+      forwardIndex,
+      { minimumDocumentFrequency: 2, limit: 5 }
+    );
+
+  assert.ok(related.some(({ term }) => term === "memory"));
+  const memoryRelation = related.find(({ term }) => term === "memory");
+  assert.ok(memoryRelation.score > 0);
+  assert.ok(memoryRelation.supportingPages.includes(1));
+  assert.ok(memoryRelation.supportingPages.includes(2));
+  assert.equal(
+    related.some(({ term }) => term === "the"),
+    false
+  );
+
+  const expanded =
+    QueryExpansion.expandQuery(
+      forwardIndex,
+      "ram",
+      termVectors
+    );
+  assert.ok(expanded.queryVector.has("ram"));
+  assert.ok(expanded.queryVector.has("memory"));
+  assert.ok(expanded.expansions.some(({ term }) => term === "memory"));
+
+  const expandedResults =
+    QueryExpansion.search(
+      forwardIndex,
+      "ram",
+      { termVectors }
+    );
+  assert.ok(expandedResults.length >= 3);
+  assert.ok(expandedResults.some(({ page }) => page === 3));
+  assert.deepEqual(
+    expandedResults.map(({ page }) => page).slice(0, 2),
+    [2, 1]
+  );
+});
+
+test("query expansion validates required indexes and supports stopword filtering", () => {
+  assert.throws(
+    () => QueryExpansion.buildTermVectors(null),
+    /forward index/
+  );
+
+  const forwardIndex = ForwardIndex.fromPageTexts([
+    "the memory",
+    "the RAM",
+    "memory RAM"
+  ]);
+  const termVectors =
+    QueryExpansion.buildTermVectors(forwardIndex);
+  const related =
+    QueryExpansion.getRelatedTerms(
+      "ram",
+      termVectors,
+      forwardIndex,
+      { limit: 10, minimumDocumentFrequency: 2 }
+    );
+  assert.equal(related.some(({ term }) => term === "the"), false);
 });
 
 test("permuterm index stores rotations and restores rotation-to-term mappings", () => {
