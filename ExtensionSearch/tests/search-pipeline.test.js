@@ -8,6 +8,7 @@ const SearchIndexBuilder = require("../search/index-builder.js");
 const SearchQueryExecutor = require("../search/query-executor.js");
 const ForwardIndex = require("../search/forward-index.js");
 const Bm25 = require("../search/bm25.js");
+const Tfidf = require("../search/tfidf.js");
 
 test("tokenizer uses ASCII alphanumerics and retains offsets and ordinals", () => {
   assert.deepEqual(Array.from(SearchTokenizer.tokenizePage("Apple, café42!")), [
@@ -104,6 +105,54 @@ test("BM25 supports top-k limits and deterministic page tie-breaking", () => {
     [1, 2]
   );
   assert.ok(Bm25.inverseDocumentFrequency(3, 3) > 0);
+});
+
+test("TF-IDF cosine ranks normalized sparse document vectors", () => {
+  const forwardIndex = ForwardIndex.fromPageTexts([
+    "apple banana",
+    "apple apple",
+    "banana",
+    "unrelated"
+  ]);
+
+  const documentVectors =
+    Tfidf.buildDocumentVectors(forwardIndex);
+  const appleResults = Tfidf.search(
+    forwardIndex,
+    "apple",
+    { documentVectors }
+  );
+
+  assert.deepEqual(
+    appleResults.map(({ page }) => page),
+    [2, 1]
+  );
+  assert.equal(appleResults[0].score, 1);
+  assert.ok(appleResults[1].score > 0 && appleResults[1].score < 1);
+  assert.deepEqual(appleResults[0].matchedTerms, ["apple"]);
+  assert.deepEqual(Tfidf.search(forwardIndex, "missing"), []);
+
+  assert.equal(
+    Tfidf.sparseDot(
+      new Map([["apple", 0.5], ["banana", 0.5]]),
+      new Map([["apple", 1]])
+    ),
+    0.5
+  );
+});
+
+test("TF-IDF supports top-k limits and rejects invalid sparse vectors", () => {
+  const forwardIndex = ForwardIndex.fromPageTexts(["alpha", "alpha beta"]);
+
+  assert.equal(
+    Tfidf.search(forwardIndex, "alpha", { limit: 1 })
+      .length,
+    1
+  );
+  assert.throws(
+    () => Tfidf.sparseDot([], new Map()),
+    /maps/
+  );
 });
 
 test("permuterm index stores rotations and restores rotation-to-term mappings", () => {
