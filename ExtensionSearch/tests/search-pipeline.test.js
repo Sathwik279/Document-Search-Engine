@@ -7,6 +7,7 @@ const TrigramIndex = require("../search/trigram-index.js");
 const SearchIndexBuilder = require("../search/index-builder.js");
 const SearchQueryExecutor = require("../search/query-executor.js");
 const ForwardIndex = require("../search/forward-index.js");
+const Bm25 = require("../search/bm25.js");
 
 test("tokenizer uses ASCII alphanumerics and retains offsets and ordinals", () => {
   assert.deepEqual(Array.from(SearchTokenizer.tokenizePage("Apple, café42!")), [
@@ -58,6 +59,51 @@ test("forward index stores term frequencies, lengths, and document frequencies",
   assert.equal(restored.getTermFrequency(1, "memory"), 2);
   assert.equal(restored.documentFrequency.get("heap"), 1);
   assert.equal(restored.averageDocumentLength, 3);
+});
+
+test("BM25 ranks repeated terms, rarity, and shorter pages with standard parameters", () => {
+  const forwardIndex = ForwardIndex.fromPageTexts([
+    "alpha alpha beta",
+    "alpha",
+    "beta beta beta beta",
+    "unrelated"
+  ]);
+
+  const alphaResults = Bm25.search(forwardIndex, "alpha");
+  assert.deepEqual(
+    alphaResults.map(({ page }) => page),
+    [2, 1]
+  );
+  assert.ok(alphaResults[0].score > alphaResults[1].score);
+  assert.deepEqual(alphaResults[0].matchedTerms, ["alpha"]);
+
+  const betaResults = Bm25.search(forwardIndex, "beta");
+  assert.deepEqual(
+    betaResults.map(({ page }) => page),
+    [3, 1]
+  );
+  assert.ok(betaResults[0].score > betaResults[1].score);
+
+  assert.deepEqual(Bm25.search(forwardIndex, "missing"), []);
+  assert.throws(
+    () => Bm25.search(null, "alpha"),
+    /forward index/
+  );
+});
+
+test("BM25 supports top-k limits and deterministic page tie-breaking", () => {
+  const forwardIndex = ForwardIndex.fromPageTexts([
+    "same",
+    "same",
+    "same"
+  ]);
+
+  assert.deepEqual(
+    Bm25.search(forwardIndex, "same", { limit: 2 })
+      .map(({ page }) => page),
+    [1, 2]
+  );
+  assert.ok(Bm25.inverseDocumentFrequency(3, 3) > 0);
 });
 
 test("permuterm index stores rotations and restores rotation-to-term mappings", () => {
