@@ -22,6 +22,25 @@ test("tokenizer uses ASCII alphanumerics and retains offsets and ordinals", () =
   assert.deepEqual(SearchTokenizer.tokenizeQuery("c*t", { allowWildcards: true }), ["c*t"]);
 });
 
+test("ranked tokenization removes shared stopwords while exact tokenization keeps them", () => {
+  assert.deepEqual(
+    SearchTokenizer.tokenizeWithoutStopwords("The cat and the memory"),
+    ["cat", "memory"]
+  );
+  assert.deepEqual(
+    SearchTokenizer.removeStopwords(["the", "memory"], new Set(["the"])),
+    ["memory"]
+  );
+  assert.deepEqual(
+    SearchTokenizer.tokenizeQuery("the memory"),
+    ["the", "memory"]
+  );
+  assert.throws(
+    () => SearchTokenizer.removeStopwords("memory"),
+    /array/
+  );
+});
+
 test("index builder creates a searchable index and reports character count", async () => {
   const result = await SearchIndexBuilder.build(["Apple banana", "application"]);
 
@@ -62,6 +81,28 @@ test("forward index stores term frequencies, lengths, and document frequencies",
   assert.equal(restored.getTermFrequency(1, "memory"), 2);
   assert.equal(restored.documentFrequency.get("heap"), 1);
   assert.equal(restored.averageDocumentLength, 3);
+});
+
+test("forward index excludes stopwords but exact search retains stopword matches", async () => {
+  const pageTexts = ["the memory", "the heap"];
+  const forwardIndex = ForwardIndex.fromPageTexts(pageTexts);
+  const { index, permutermIndex } =
+    await SearchIndexBuilder.build(pageTexts);
+
+  assert.equal(forwardIndex.documentFrequency.has("the"), false);
+  assert.equal(forwardIndex.documentLengths.get(1), 1);
+  assert.equal(forwardIndex.averageDocumentLength, 1);
+  assert.equal(Bm25.search(forwardIndex, "the memory").length, 1);
+  assert.equal(
+    SearchQueryExecutor.search(
+      index,
+      permutermIndex,
+      pageTexts,
+      "the",
+      { includeSnippets: false }
+    ).length,
+    2
+  );
 });
 
 test("BM25 ranks repeated terms, rarity, and shorter pages with standard parameters", () => {

@@ -26,6 +26,7 @@
         const terms = new Map();
 
         for (const token of SearchTokenizer.tokenizePage(pageTexts[pageIndex])) {
+          if (SearchTokenizer.DEFAULT_STOPWORDS.has(token.term)) continue;
           terms.set(token.term, (terms.get(token.term) || 0) + 1);
         }
 

@@ -70,7 +70,7 @@
     }
 
     const frequencies = new Map();
-    for (const term of SearchTokenizer.tokenizeQuery(rawQuery)) {
+    for (const term of SearchTokenizer.tokenizeWithoutStopwords(rawQuery)) {
       frequencies.set(term, (frequencies.get(term) || 0) + 1);
     }
 

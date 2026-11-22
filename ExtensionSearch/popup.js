@@ -18,7 +18,7 @@ let activeDocumentUrl = "";
 let activeTabId;
 let currentSearchId = 0;
 let currentLoadId = 0;
-const DOCUMENT_INDEX_VERSION = 9;
+const DOCUMENT_INDEX_VERSION = 10;
 
 function createLazyPageTextSource(url, pageCount) {
   return {

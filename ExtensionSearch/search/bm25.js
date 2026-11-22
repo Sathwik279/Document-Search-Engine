@@ -34,7 +34,9 @@
         : forwardIndex.documentCount;
 
     const queryTerms = Array.from(
-      new Set(SearchTokenizer.tokenizeQuery(rawQuery))
+      new Set(
+        SearchTokenizer.tokenizeWithoutStopwords(rawQuery)
+      )
     );
     if (queryTerms.length === 0) return [];
 

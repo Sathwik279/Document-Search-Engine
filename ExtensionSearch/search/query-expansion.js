@@ -6,11 +6,7 @@
     global.Tfidf ||
     (typeof require === "function" ? require("./tfidf.js") : null);
 
-  const DEFAULT_STOPWORDS = new Set([
-    "a", "an", "and", "are", "as", "at", "by", "for", "from",
-    "in", "is", "of", "on", "or", "the", "this", "to", "was",
-    "with"
-  ]);
+  const DEFAULT_STOPWORDS = SearchTokenizer.DEFAULT_STOPWORDS;
 
   function buildTermVectors(forwardIndex) {
     if (!forwardIndex || typeof forwardIndex.getTerms !== "function") {
@@ -114,7 +110,9 @@
         : 0.35;
     const expansions = new Map();
 
-    for (const queryTerm of new Set(SearchTokenizer.tokenizeQuery(rawQuery))) {
+    for (const queryTerm of new Set(
+      SearchTokenizer.tokenizeWithoutStopwords(rawQuery)
+    )) {
       for (const related of getRelatedTerms(
         queryTerm,
         termVectors,

@@ -308,6 +308,14 @@ length and term-document statistics without replacing the existing inverted,
 permuterm, or trigram indexes. Ranking modes return page scores and lazy-load
 snippets only when a page is expanded.
 
+Stopword handling
+-----------------
+The exact search mode retains all indexed tokens, including common function
+words. The forward index and ranked query modes use a shared stopword list,
+so BM25, TF-IDF, Related, and Hybrid search ignore common words in queries and
+distributional vectors. Changing the stopword list or forward-index format
+increments the document index version and rebuilds saved indexes.
+
 Permissions, privacy, and limitations
 -------------------------------------
 - PDF fetching and parsing happen in the extension side panel using the active
