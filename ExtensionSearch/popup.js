@@ -6,15 +6,26 @@ const resultCountElement = document.getElementById("result-count");
 const documentTitleElement = document.getElementById("document-title");
 const documentLocationElement = document.getElementById("document-location");
 const refreshButton = document.getElementById("refresh-button");
+const searchModeSelect = document.getElementById("search-mode");
 
 let extractedCharacterCount = 0;
 let indexedPages = [];
 let invertedIndex = new StringBTree(2);
+let permutermIndex = new PermutermIndex(2);
+let trigramIndex = new TrigramIndex();
+let forwardIndex = null;
 let activeDocumentUrl = "";
 let activeTabId;
 let currentSearchId = 0;
 let currentLoadId = 0;
-const DOCUMENT_INDEX_VERSION = 4;
+const DOCUMENT_INDEX_VERSION = 10;
+
+function createLazyPageTextSource(url, pageCount) {
+  return {
+    length: pageCount,
+    getPageText: (page) => DocumentIndexStorage.getPageText(url, page)
+  };
+}
 
 if (globalThis.pdfjsLib) {
   globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL(
@@ -57,147 +68,147 @@ function updateDocumentInfo(title, url) {
 }
 
 async function initializeIndex(pageTexts, documentInfo, loadId) {
-  const nextIndex = new StringBTree(2);
-  const wordPattern = /[\p{L}\p{N}]+/gu;
-  let indexedWordCount = 0;
-  let extractedLength = 0;
-
-  for (let pageIndex = 0; pageIndex < pageTexts.length; pageIndex += 1) {
-    const pageText = pageTexts[pageIndex];
-    extractedLength += pageText.length;
-    if (pageIndex > 0) extractedLength += 2;
-    for (const match of pageText.matchAll(wordPattern)) {
-      nextIndex.insert(match[0].toLocaleLowerCase(), {
-        page: pageIndex + 1,
-        position: match.index,
-        end: match.index + match[0].length
-      });
-      indexedWordCount += 1;
-
-      if (indexedWordCount % 25000 === 0) {
-        setStatus(
-          `Indexing page ${pageIndex + 1} of ${pageTexts.length} · ${indexedWordCount.toLocaleString()} words`,
-          "loading"
-        );
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        if (loadId !== currentLoadId) return false;
-      }
-    }
-  }
+  const buildResult = await SearchIndexBuilder.build(pageTexts, {
+    onProgress: async ({ pageNumber, totalPages, indexedWordCount }) => {
+      setStatus(
+        `Indexing page ${pageNumber} of ${totalPages} · ${indexedWordCount.toLocaleString()} words`,
+        "loading"
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    },
+    isCancelled: () => loadId !== currentLoadId
+  });
+  if (buildResult === null) return false;
 
   await DocumentIndexStorage.saveDocument({
     url: documentInfo.url,
     title: documentInfo.title,
     pageTexts,
-    index: nextIndex.serialize(),
+    characterCount: buildResult.extractedCharacterCount,
+    indexes: {
+      terms: buildResult.index.serialize(),
+      permuterm: buildResult.permutermIndex.serialize(),
+      trigrams: buildResult.trigramIndex.serialize(),
+      forward: buildResult.forwardIndex.serialize()
+    },
     updatedAt: Date.now(),
     version: DOCUMENT_INDEX_VERSION
   });
 
   if (loadId !== currentLoadId) return false;
-  extractedCharacterCount = extractedLength;
-  indexedPages = pageTexts;
-  invertedIndex = nextIndex;
+  extractedCharacterCount = buildResult.extractedCharacterCount;
+  indexedPages = createLazyPageTextSource(documentInfo.url, pageTexts.length);
+  invertedIndex = buildResult.index;
+  permutermIndex = buildResult.permutermIndex;
+  trigramIndex = buildResult.trigramIndex;
+  forwardIndex = buildResult.forwardIndex;
   return true;
 }
 
 function restoreIndex(record, loadId) {
   if (
     record?.version !== DOCUMENT_INDEX_VERSION ||
-    !Array.isArray(record.pageTexts) ||
-    !record.pageTexts.every((pageText) => typeof pageText === "string")
+    !Number.isInteger(record.pageCount) ||
+    record.pageCount < 1 ||
+    (record.pageTexts !== undefined &&
+      (!Array.isArray(record.pageTexts) ||
+        !record.pageTexts.every((pageText) => typeof pageText === "string")))
   ) {
     throw new TypeError("The stored document index has an unsupported or invalid format.");
   }
 
-  const restoredIndex = StringBTree.deserialize(record.index);
+  const restoredIndex = StringBTree.deserialize(record.indexes?.terms);
+  const restoredPermutermIndex = PermutermIndex.deserialize(record.indexes?.permuterm);
+  const restoredTrigramIndex = TrigramIndex.deserialize(record.indexes?.trigrams);
+  const restoredForwardIndex = record.indexes?.forward
+    ? ForwardIndex.deserialize(record.indexes.forward)
+    : null;
+  if (!restoredForwardIndex) {
+    throw new TypeError("The stored document index does not contain a forward index.");
+  }
   if (loadId !== currentLoadId) return false;
-  indexedPages = record.pageTexts;
-  extractedCharacterCount = indexedPages.reduce(
-    (total, pageText) => total + pageText.length,
-    Math.max(0, indexedPages.length - 1) * 2
-  );
+  indexedPages = record.pageTexts
+    ? record.pageTexts
+    : createLazyPageTextSource(record.url, record.pageCount);
+  extractedCharacterCount = record.characterCount ||
+    (record.pageTexts || []).reduce((total, pageText) => total + pageText.length, 0);
+  if (!record.characterCount && record.pageTexts) {
+    extractedCharacterCount += Math.max(0, record.pageTexts.length - 1) * 2;
+  }
   invertedIndex = restoredIndex;
+  permutermIndex = restoredPermutermIndex;
+  trigramIndex = restoredTrigramIndex;
+  forwardIndex = restoredForwardIndex;
   return true;
 }
 
-async function searchIndex(query) {
-  const queryTokens = Array.from(
-    query.toLocaleLowerCase().matchAll(/[\p{L}\p{N}]+/gu),
-    (match) => match[0]
-  );
-  if (queryTokens.length === 0) return [];
-
-  const uniqueQueryTokens = new Set(queryTokens);
-  const pages = new Map();
-  for (const queryToken of uniqueQueryTokens) {
-    const pagePostingsList = invertedIndex.search(queryToken);
-    if (!Array.isArray(pagePostingsList)) continue;
-    for (const pagePostings of pagePostingsList) {
-      if (
-        !Array.isArray(pagePostings.positions) ||
-        !Array.isArray(pagePostings.lengths) ||
-        pagePostings.positions.length !== pagePostings.lengths.length
-      ) continue;
-      let pageResult = pages.get(pagePostings.page);
-      if (!pageResult) {
-        pageResult = {
-          page: pagePostings.page,
-          matchedTerms: new Set(),
-          occurrences: new Map()
-        };
-        pages.set(pagePostings.page, pageResult);
-      }
-      pageResult.matchedTerms.add(queryToken);
-      for (let postingIndex = 0; postingIndex < pagePostings.positions.length; postingIndex += 1) {
-        const position = pagePostings.positions[postingIndex];
-        const occurrenceKey = `${queryToken}:${position}`;
-        let occurrence = pageResult.occurrences.get(occurrenceKey);
-        if (!occurrence) {
-          occurrence = {
-            position,
-            end: position + pagePostings.lengths[postingIndex],
-            terms: new Set()
-          };
-          pageResult.occurrences.set(occurrenceKey, occurrence);
-        }
-        occurrence.terms.add(queryToken);
-      }
-    }
+function clearExpandedResults(exceptCard = null) {
+  for (const card of resultsElement.querySelectorAll(".result-card")) {
+    if (card === exceptCard) continue;
+    card.removeAttribute("open");
+    card.querySelector(".occurrences")?.replaceChildren();
   }
-
-  return Array.from(pages.values())
-    .map((result) => {
-      const pageText = indexedPages[result.page - 1] || "";
-      const occurrences = Array.from(result.occurrences.values())
-        .sort((a, b) => a.position - b.position)
-        .map((occurrence) => {
-          const snippetStart = Math.max(0, occurrence.position - 70);
-          const snippetEnd = Math.min(pageText.length, occurrence.end + 70);
-          const snippet = pageText.slice(snippetStart, snippetEnd);
-          return {
-            snippet,
-            leadingEllipsis: snippetStart > 0,
-            trailingEllipsis: snippetEnd < pageText.length,
-            matchStart: occurrence.position - snippetStart,
-            matchEnd: occurrence.end - snippetStart,
-            position: occurrence.position,
-            terms: Array.from(occurrence.terms).sort()
-          };
-        });
-      return {
-        page: result.page,
-        score: result.matchedTerms.size / uniqueQueryTokens.size,
-        occurrenceCount: occurrences.length,
-        occurrences
-      };
-    })
-    .sort((a, b) => a.page - b.page);
 }
 
-function renderResults(results) {
+async function loadResultSnippets(card, result, loadId) {
+  const occurrences = card.querySelector(".occurrences");
+  occurrences.replaceChildren();
+  const loading = document.createElement("div");
+  loading.className = "occurrence-meta";
+  loading.textContent = "Loading selected page…";
+  occurrences.append(loading);
+
+  try {
+    const pageText = Array.isArray(indexedPages)
+      ? indexedPages[result.page - 1] || ""
+      : await indexedPages.getPageText(result.page);
+    if (loadId !== currentLoadId || !card.open) return;
+    occurrences.replaceChildren();
+    if (result.occurrenceCount === 0) {
+      const rankedMessage = document.createElement("div");
+      rankedMessage.className = "occurrence-meta";
+      rankedMessage.textContent = "No exact phrase occurrence metadata for this ranking.";
+      occurrences.append(rankedMessage);
+      return;
+    }
+    for (const [index, occurrence] of result.occurrences.entries()) {
+      const occurrenceCard = document.createElement("article");
+      occurrenceCard.className = "occurrence-card";
+      const occurrenceMeta = document.createElement("div");
+      occurrenceMeta.className = "occurrence-meta";
+      occurrenceMeta.textContent = `Occurrence ${index + 1} · Position ${
+        occurrence.position.toLocaleString()
+      }${occurrence.terms.length ? ` · ${occurrence.terms.join(", ")}` : ""}`;
+      const snippet = SearchQueryExecutor.createSnippet(pageText, occurrence);
+      const snippetElement = document.createElement("div");
+      snippetElement.className = "occurrence-snippet";
+      const before = snippet.snippet.slice(0, snippet.matchStart);
+      const matched = snippet.snippet.slice(snippet.matchStart, snippet.matchEnd);
+      const after = snippet.snippet.slice(snippet.matchEnd);
+      if (snippet.leadingEllipsis) snippetElement.append(document.createTextNode("…"));
+      snippetElement.append(document.createTextNode(before));
+      const highlightedMatch = document.createElement("mark");
+      highlightedMatch.textContent = matched;
+      snippetElement.append(highlightedMatch, document.createTextNode(after));
+      if (snippet.trailingEllipsis) snippetElement.append(document.createTextNode("…"));
+      occurrenceCard.append(occurrenceMeta, snippetElement);
+      occurrences.append(occurrenceCard);
+    }
+  } catch (error) {
+    if (loadId !== currentLoadId || !card.open) return;
+    occurrences.replaceChildren();
+    const errorMessage = document.createElement("div");
+    errorMessage.className = "occurrence-meta";
+    errorMessage.textContent = `Could not load page text: ${
+      error instanceof Error ? error.message : String(error)
+    }`;
+    occurrences.append(errorMessage);
+  }
+}
+
+function renderResults(results, suggestions = []) {
   if (!Array.isArray(results)) {
-    throw new TypeError("searchIndex(query) must return an array of result objects.");
+    throw new TypeError("Search results must be an array of result objects.");
   }
 
   resultsElement.replaceChildren();
@@ -212,7 +223,23 @@ function renderResults(results) {
   resultCountElement.textContent = `${pageCount} · ${occurrenceCount}`;
 
   if (results.length === 0) {
-    showMessage("No pages matched those exact words. Try another search.");
+    showMessage("No pages matched that query. Try another search.");
+    if (suggestions.length > 0) {
+      const suggestionList = document.createElement("div");
+      suggestionList.className = "suggestion-list";
+      for (const suggestion of suggestions) {
+        const button = document.createElement("button");
+        button.className = "suggestion-button";
+        button.type = "button";
+        button.textContent = `Did you mean "${suggestion}"?`;
+        button.addEventListener("click", () => {
+          searchInput.value = suggestion;
+          void runSearch(suggestion);
+        });
+        suggestionList.append(button);
+      }
+      resultsElement.querySelector(".empty-state").append(suggestionList);
+    }
     return;
   }
 
@@ -220,8 +247,8 @@ function renderResults(results) {
     if (!result || !Array.isArray(result.occurrences)) {
       throw new TypeError("Each page result must include an occurrences array.");
     }
-    if (!Number.isInteger(result.occurrenceCount) || result.occurrenceCount < 1) {
-      throw new TypeError("Each search result must include a positive occurrenceCount.");
+    if (!Number.isInteger(result.occurrenceCount) || result.occurrenceCount < 0) {
+      throw new TypeError("Each search result must include a non-negative occurrenceCount.");
     }
     if (result.occurrenceCount !== result.occurrences.length) {
       throw new TypeError("Page occurrenceCount must match the number of occurrence results.");
@@ -236,46 +263,26 @@ function renderResults(results) {
     const page = document.createElement("span");
     page.textContent = `Page ${result.page}`;
     const count = document.createElement("span");
-    count.textContent = `${result.occurrenceCount} ${
-      result.occurrenceCount === 1 ? "occurrence" : "occurrences"
-    }`;
-    const score = document.createElement("span");
-    score.textContent = `${Math.round(result.score * 100)}% match`;
-    metadata.append(page, count, score);
+    count.textContent = Number.isFinite(result.score)
+      ? `Score ${result.score.toFixed(4)}`
+      : `${result.occurrenceCount} ${
+          result.occurrenceCount === 1 ? "occurrence" : "occurrences"
+        }`;
+    metadata.append(page, count);
     summary.append(metadata);
     card.append(summary);
 
     const occurrences = document.createElement("div");
     occurrences.className = "occurrences";
-    result.occurrences.forEach((occurrence, index) => {
-      if (!occurrence || typeof occurrence.snippet !== "string") {
-        throw new TypeError("Each occurrence must include a string snippet.");
-      }
-      const occurrenceCard = document.createElement("article");
-      occurrenceCard.className = "occurrence-card";
-      const occurrenceMeta = document.createElement("div");
-      occurrenceMeta.className = "occurrence-meta";
-      occurrenceMeta.textContent = `Occurrence ${index + 1} · Position ${
-        occurrence.position.toLocaleString()
-      }${
-        occurrence.terms.length ? ` · ${occurrence.terms.join(", ")}` : ""
-      }`;
-      const snippet = document.createElement("div");
-      snippet.className = "occurrence-snippet";
-      const before = occurrence.snippet.slice(0, occurrence.matchStart);
-      const matched = occurrence.snippet.slice(occurrence.matchStart, occurrence.matchEnd);
-      const after = occurrence.snippet.slice(occurrence.matchEnd);
-      snippet.textContent = "";
-      if (occurrence.leadingEllipsis) snippet.append(document.createTextNode("…"));
-      snippet.append(document.createTextNode(before));
-      const highlightedMatch = document.createElement("mark");
-      highlightedMatch.textContent = matched;
-      snippet.append(highlightedMatch, document.createTextNode(after));
-      if (occurrence.trailingEllipsis) snippet.append(document.createTextNode("…"));
-      occurrenceCard.append(occurrenceMeta, snippet);
-      occurrences.append(occurrenceCard);
-    });
     card.append(occurrences);
+    card.addEventListener("toggle", () => {
+      if (!card.open) {
+        occurrences.replaceChildren();
+        return;
+      }
+      clearExpandedResults(card);
+      void loadResultSnippets(card, result, currentLoadId);
+    });
     resultsElement.append(card);
   }
 }
@@ -287,11 +294,11 @@ async function runSearch(rawQuery, persist = true) {
   const loadId = currentLoadId;
 
   if (!query) {
-    showMessage("Search by one or more exact words.");
+    showMessage("Search by a word prefix, wildcard, or phrase.");
     setStatus(`Index ready · ${extractedCharacterCount.toLocaleString()} characters`);
     if (persist && documentUrl) {
       try {
-        await DocumentIndexStorage.saveSearchTerm(documentUrl, "");
+        await DocumentIndexStorage.saveSearchResults(documentUrl, "", []);
       } catch (error) {
         if (searchId === currentSearchId && loadId === currentLoadId) {
           setStatus(`Could not save search term: ${error.message}`, "error");
@@ -302,13 +309,74 @@ async function runSearch(rawQuery, persist = true) {
   }
 
   try {
-    const results = await searchIndex(query);
+    const mode = searchModeSelect.value;
+    let results;
+
+    if (mode === "exact") {
+      results = await SearchQueryExecutor.search(
+        invertedIndex,
+        permutermIndex,
+        indexedPages,
+        query,
+        { includeSnippets: false }
+      );
+    } else {
+      if (!forwardIndex) {
+        throw new Error("The forward index is not available for ranked search.");
+      }
+
+      if (mode === "bm25") {
+        results = Bm25.search(forwardIndex, query, { limit: 20 });
+      } else if (mode === "tfidf") {
+        results = Tfidf.search(forwardIndex, query, { limit: 20 });
+      } else if (mode === "related") {
+        results = QueryExpansion.search(
+          forwardIndex,
+          query,
+          { limit: 20 }
+        );
+      } else {
+        const bm25Results = Bm25.search(forwardIndex, query, { limit: 20 });
+        const relatedResults = QueryExpansion.search(
+          forwardIndex,
+          query,
+          { limit: 20 }
+        );
+        results = HybridSearch.reciprocalRankFusion(
+          [bm25Results, relatedResults],
+          { constant: 60, limit: 20 }
+        );
+      }
+
+      const exactMetadata = await SearchQueryExecutor.search(
+        invertedIndex,
+        permutermIndex,
+        indexedPages,
+        query,
+        { includeSnippets: false }
+      );
+      const exactByPage = new Map(
+        exactMetadata.map((result) => [result.page, result])
+      );
+      results = results.map((result) => {
+        const exact = exactByPage.get(result.page);
+        const occurrences = exact?.occurrences || [];
+        return {
+          ...result,
+          occurrenceCount: occurrences.length,
+          occurrences
+        };
+      });
+    }
     if (searchId !== currentSearchId || loadId !== currentLoadId) return;
-    renderResults(results);
+    const suggestions = results.length === 0
+      ? SearchQueryExecutor.suggest(invertedIndex, trigramIndex, query)
+      : [];
+    renderResults(results, suggestions);
     setStatus(`Index ready · ${extractedCharacterCount.toLocaleString()} characters`);
     if (persist && documentUrl) {
       try {
-        await DocumentIndexStorage.saveSearchTerm(documentUrl, query);
+        await DocumentIndexStorage.saveSearchResults(documentUrl, query, results);
       } catch (error) {
         if (searchId === currentSearchId && loadId === currentLoadId) {
           setStatus(
@@ -328,6 +396,10 @@ async function runSearch(rawQuery, persist = true) {
 }
 
 searchInput.addEventListener("input", () => {
+  void runSearch(searchInput.value);
+});
+
+searchModeSelect.addEventListener("change", () => {
   void runSearch(searchInput.value);
 });
 
@@ -440,6 +512,7 @@ async function loadActiveTabText(forceRefresh = false) {
     updateDocumentInfo(title, documentUrl);
 
     const savedQuery = await DocumentIndexStorage.getSearchTerm(documentUrl);
+    const savedResults = await DocumentIndexStorage.getSearchResults(documentUrl);
     if (loadId !== currentLoadId) return;
     searchInput.value = savedQuery;
 
@@ -457,10 +530,12 @@ async function loadActiveTabText(forceRefresh = false) {
             `Restored saved index · ${extractedCharacterCount.toLocaleString()} characters`,
             "ready"
           );
-          if (savedQuery) {
+          if (savedQuery && Array.isArray(savedResults)) {
+            renderResults(savedResults);
+          } else if (savedQuery) {
             await runSearch(savedQuery, false);
           } else {
-            showMessage("Search this saved document by one or more exact words.");
+            showMessage("Search this saved document by a word prefix, wildcard, or phrase.");
           }
           return;
         } catch (restoreError) {
@@ -501,7 +576,7 @@ async function loadActiveTabText(forceRefresh = false) {
     if (savedQuery) {
       await runSearch(savedQuery, false);
     } else {
-      showMessage("Search this document by one or more exact words.");
+      showMessage("Search this document by a word prefix, wildcard, or phrase.");
     }
   } catch (error) {
     if (loadId !== currentLoadId) return;
