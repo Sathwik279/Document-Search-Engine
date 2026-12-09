@@ -58,15 +58,31 @@
       throw new TypeError("Document records must include page text strings.");
     }
     const database = await openDatabase();
+    const { pageTexts, ...documentRecord } = record;
     const payloadToSave = {
-      ...record,
-      pageCount: record.pageTexts.length
+      ...documentRecord,
+      pageCount: pageTexts.length
     };
     return new Promise((resolve, reject) => {
       const transaction = database.transaction([DOCUMENT_STORE, PAGE_STORE], "readwrite");
       transaction.objectStore(DOCUMENT_STORE).put(payloadToSave);
       const pageStore = transaction.objectStore(PAGE_STORE);
-      record.pageTexts.forEach((text, index) => {
+      const pagePrefix = `${record.url}#`;
+      const stalePages = pageStore.openCursor(
+        IDBKeyRange.bound(pagePrefix, `${pagePrefix}\uffff`)
+      );
+      stalePages.onsuccess = () => {
+        const cursor = stalePages.result;
+        if (!cursor) return;
+        if (
+          cursor.value.url === record.url &&
+          cursor.value.page > pageTexts.length
+        ) {
+          cursor.delete();
+        }
+        cursor.continue();
+      };
+      pageTexts.forEach((text, index) => {
         pageStore.put({
           id: `${record.url}#${index + 1}`,
           url: record.url,

@@ -8,8 +8,8 @@ text from the active tab. PDF files are downloaded from their tab URL and
 parsed locally with PDF.js, avoiding dependence on Chrome's built-in PDF
 viewer DOM. Other HTTP(S) webpages are read by an injected content script.
 
-The extension builds an in-memory term B-tree, permuterm B-tree, and trigram
-index, then persists the serialized indexes, page text records, and the last search
+The extension builds in-memory term, permuterm, trigram, and forward indexes,
+then persists the serialized indexes, page text records, and the last search
 term in IndexedDB. Reopening the side panel for the same document restores its
 indexes without extracting or tokenizing the document again. A refresh button
 explicitly rebuilds the saved indexes.
@@ -339,9 +339,8 @@ Permissions, privacy, and limitations
   existing documents. An informational console message about an older index
   means it is being rebuilt; it is not itself an indexing failure.
 - Very large PDFs can still require substantial memory while PDF.js parses the
-  document, but restored searches lazy-load only matched page text for snippets. The
-  bundled stress fixture has 6,061 pages; allow indexing time and avoid
-  refreshing it repeatedly if the browser reports memory pressure.
+  document, but restored searches lazy-load only matched page text for snippets.
+  Large documents may take longer to index and use more browser memory.
 - Ordinary pages must expose readable text in the DOM. Chrome does not allow
   extension scripts on some browser-internal or restricted pages.
 - To open local PDFs, enable the extension's "Allow access to file URLs"
@@ -364,8 +363,9 @@ Load and test in Chrome
 3. Open a text-based webpage or PDF in a tab and click the extension icon.
 4. Wait for the status to say the index is saved, then enter a word prefix,
    one-star wildcard pattern (`ca*`, `*at`, or `c*t`), or a multi-word phrase.
-   Phrase words may be prefixes or include the single wildcard. Results show
-   matching pages and occurrence snippets; results are not ranked.
+   Phrase words may be prefixes or include the single wildcard. Exact mode
+   returns phrase matches; BM25, TF-IDF, Related, and Hybrid modes rank pages.
+   Expand a page result to load and view its occurrence snippets.
 5. Close and reopen the side panel for that document to restore the saved
    index and previous search. Use the refresh icon to rebuild after the source
    document changes.
@@ -386,4 +386,5 @@ Troubleshooting
 - If IndexedDB cannot be opened or saved, the panel displays an error rather
   than claiming the index or search term was persisted.
 - If the side panel reports a search error, check that each result includes a
-  string `snippet` and that the result collection is an array.
+  non-negative `occurrenceCount` matching the length of its `occurrences` array.
+  Snippets are generated when a page result is expanded.
