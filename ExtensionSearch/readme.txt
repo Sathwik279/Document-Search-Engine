@@ -31,8 +31,7 @@ background.js
     returns its URL.
   - `EXTRACT_ACTIVE_TAB` injects content.js into an HTTP(S) active tab and
     requests its readable page text.
-  Errors are returned to the side panel rather than treated as successful
-  extraction.
+ 
 
 content.js
   Reads text from the active webpage. If `.textLayer` elements are present,
@@ -64,11 +63,6 @@ search/tokenizer.js
   lowercases them consistently. Each document token includes its zero-based
   character position and zero-based token ordinal within its page.
 
-indexes/trigram-index.js
-  Indexes every unique term by character trigrams (n = 3). When a query has no
-  results, shared trigram postings form a candidate subset; terms with a Jaccard
-  coefficient below 0.2 are discarded before bounded edit-distance ranking.
-
 search/index-builder.js
   Builds the term B-tree, permuterm index, and trigram index from page text
   using SearchTokenizer. It groups each token's character positions and
@@ -90,6 +84,11 @@ indexes/
   postings' token ordinals. The permuterm index resolves one-star wildcard
   patterns to candidate terms; the term B-tree then supplies their postings.
   The trigram candidate index is implemented in indexes/trigram-index.js.
+
+indexes/trigram-index.js
+  Indexes every unique term by character trigrams (n = 3). When a query has no
+  results, shared trigram postings form a candidate subset; terms with a Jaccard
+  coefficient below 0.2 are discarded before bounded edit-distance ranking.
 
 indexes/btree.js
   Defines StringBTree and its node structure. The configurable order controls
@@ -155,6 +154,17 @@ Extraction flow
 9. Typing searches the restored or current tree and saves the last query for
    that document. The toolbar button opens the side panel; the refresh button
    extracts and indexes the current document again.
+
+Performance timings
+-------------------
+The side panel reports the wall-clock time for building the in-memory indexes
+and for processing each search query. Index build time excludes document
+extraction, index serialization, and IndexedDB saving; when an index is
+restored, its original build time is shown. Search time includes query
+processing and any spelling suggestion calculation, but excludes result
+rendering and saving search results. Durations use the browser's
+`performance.now()` clock and are saved locally with the index or search
+results. Older saved records without timing data are shown as not recorded.
 
 Custom index and search hooks
 -----------------------------
@@ -355,36 +365,3 @@ Permissions, privacy, and limitations
 - There is no index-management screen in the current UI. Removing the
   extension/browser profile data removes its local IndexedDB records.
 
-Load and test in Chrome
------------------------
-1. Open chrome://extensions and enable Developer mode.
-2. Select "Load unpacked" and choose the ExtensionSearch folder. On Chrome
-   114+, the extension action opens the side panel.
-3. Open a text-based webpage or PDF in a tab and click the extension icon.
-4. Wait for the status to say the index is saved, then enter a word prefix,
-   one-star wildcard pattern (`ca*`, `*at`, or `c*t`), or a multi-word phrase.
-   Phrase words may be prefixes or include the single wildcard. Exact mode
-   returns phrase matches; BM25, TF-IDF, Related, and Hybrid modes rank pages.
-   Expand a page result to load and view its occurrence snippets.
-5. Close and reopen the side panel for that document to restore the saved
-   index and previous search. Use the refresh icon to rebuild after the source
-   document changes.
-
-After changing extension files, reload the unpacked extension from
-chrome://extensions before testing the changes.
-
-Troubleshooting
----------------
-- A message that Chrome did not allow reading the page usually means the tab
-  is browser-internal/restricted or the webpage does not expose readable DOM
-  text. Try a normal webpage or a direct PDF URL.
-- A PDF download error can mean the server blocks extension access, requires
-  authentication, or does not expose a PDF response at that URL.
-- "The tab URL did not return a valid PDF file" means the URL returned data
-  without a PDF signature.
-- "No selectable text was found" means the PDF may be scanned/image-only.
-- If IndexedDB cannot be opened or saved, the panel displays an error rather
-  than claiming the index or search term was persisted.
-- If the side panel reports a search error, check that each result includes a
-  non-negative `occurrenceCount` matching the length of its `occurrences` array.
-  Snippets are generated when a page result is expanded.

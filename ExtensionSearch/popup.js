@@ -1,5 +1,7 @@
 const statusElement = document.getElementById("status");
 const statusMessageElement = document.getElementById("status-message");
+const indexDurationElement = document.getElementById("index-duration");
+const searchDurationElement = document.getElementById("search-duration");
 const searchInput = document.getElementById("search-input");
 const resultsElement = document.getElementById("results");
 const resultCountElement = document.getElementById("result-count");
@@ -18,7 +20,26 @@ let activeDocumentUrl = "";
 let activeTabId;
 let currentSearchId = 0;
 let currentLoadId = 0;
+let indexBuildDurationMs = null;
+let searchDurationMs = null;
+let indexTimingUnavailableLabel = "Not indexed";
+let searchTimingUnavailableLabel = "Not run";
 const DOCUMENT_INDEX_VERSION = 10;
+
+function formatDuration(durationMs) {
+  if (durationMs < 0.1) return "<0.1 ms";
+  if (durationMs < 1000) return `${durationMs.toFixed(1)} ms`;
+  return `${(durationMs / 1000).toFixed(3)} s`;
+}
+
+function updateTimingDisplay() {
+  indexDurationElement.textContent = indexBuildDurationMs === null
+    ? indexTimingUnavailableLabel
+    : formatDuration(indexBuildDurationMs);
+  searchDurationElement.textContent = searchDurationMs === null
+    ? searchTimingUnavailableLabel
+    : formatDuration(searchDurationMs);
+}
 
 function createLazyPageTextSource(url, pageCount) {
   return {
@@ -68,6 +89,7 @@ function updateDocumentInfo(title, url) {
 }
 
 async function initializeIndex(pageTexts, documentInfo, loadId) {
+  const buildStartedAt = performance.now();
   const buildResult = await SearchIndexBuilder.build(pageTexts, {
     onProgress: async ({ pageNumber, totalPages, indexedWordCount }) => {
       setStatus(
@@ -79,12 +101,17 @@ async function initializeIndex(pageTexts, documentInfo, loadId) {
     isCancelled: () => loadId !== currentLoadId
   });
   if (buildResult === null) return false;
+  if (loadId !== currentLoadId) return false;
 
+  indexBuildDurationMs = performance.now() - buildStartedAt;
+  indexTimingUnavailableLabel = "Not recorded";
+  updateTimingDisplay();
   await DocumentIndexStorage.saveDocument({
     url: documentInfo.url,
     title: documentInfo.title,
     pageTexts,
     characterCount: buildResult.extractedCharacterCount,
+    indexBuildDurationMs,
     indexes: {
       terms: buildResult.index.serialize(),
       permuterm: buildResult.permutermIndex.serialize(),
@@ -139,6 +166,14 @@ function restoreIndex(record, loadId) {
   permutermIndex = restoredPermutermIndex;
   trigramIndex = restoredTrigramIndex;
   forwardIndex = restoredForwardIndex;
+  indexBuildDurationMs =
+    typeof record.indexBuildDurationMs === "number" &&
+    Number.isFinite(record.indexBuildDurationMs) &&
+    record.indexBuildDurationMs >= 0
+      ? record.indexBuildDurationMs
+      : null;
+  indexTimingUnavailableLabel = "Not recorded";
+  updateTimingDisplay();
   return true;
 }
 
@@ -294,6 +329,9 @@ async function runSearch(rawQuery, persist = true) {
   const loadId = currentLoadId;
 
   if (!query) {
+    searchDurationMs = null;
+    searchTimingUnavailableLabel = "Not run";
+    updateTimingDisplay();
     showMessage("Search by a word prefix, wildcard, or phrase.");
     setStatus(`Index ready · ${extractedCharacterCount.toLocaleString()} characters`);
     if (persist && documentUrl) {
@@ -307,6 +345,12 @@ async function runSearch(rawQuery, persist = true) {
     }
     return;
   }
+
+  searchDurationMs = null;
+  searchTimingUnavailableLabel = "Searching…";
+  updateTimingDisplay();
+  const searchStartedAt = performance.now();
+  let completedSearchDurationMs = null;
 
   try {
     const mode = searchModeSelect.value;
@@ -372,11 +416,20 @@ async function runSearch(rawQuery, persist = true) {
     const suggestions = results.length === 0
       ? SearchQueryExecutor.suggest(invertedIndex, trigramIndex, query)
       : [];
+    completedSearchDurationMs = performance.now() - searchStartedAt;
+    searchDurationMs = completedSearchDurationMs;
+    searchTimingUnavailableLabel = "Not run";
+    updateTimingDisplay();
     renderResults(results, suggestions);
     setStatus(`Index ready · ${extractedCharacterCount.toLocaleString()} characters`);
     if (persist && documentUrl) {
       try {
-        await DocumentIndexStorage.saveSearchResults(documentUrl, query, results);
+        await DocumentIndexStorage.saveSearchResults(
+          documentUrl,
+          query,
+          results,
+          completedSearchDurationMs
+        );
       } catch (error) {
         if (searchId === currentSearchId && loadId === currentLoadId) {
           setStatus(
@@ -390,6 +443,10 @@ async function runSearch(rawQuery, persist = true) {
     }
   } catch (error) {
     if (searchId !== currentSearchId) return;
+    if (completedSearchDurationMs === null) {
+      searchTimingUnavailableLabel = "Failed";
+      updateTimingDisplay();
+    }
     setStatus(`Search failed: ${error instanceof Error ? error.message : String(error)}`, "error");
     showMessage("Search or local storage failed. Try again.");
   }
@@ -483,6 +540,11 @@ async function loadActiveTabText(forceRefresh = false) {
   const loadId = ++currentLoadId;
   currentSearchId += 1;
   activeDocumentUrl = "";
+  indexBuildDurationMs = null;
+  searchDurationMs = null;
+  indexTimingUnavailableLabel = "Not indexed";
+  searchTimingUnavailableLabel = "Not run";
+  updateTimingDisplay();
   searchInput.disabled = true;
   refreshButton.disabled = true;
   setStatus(forceRefresh ? "Refreshing the document index…" : "Checking saved index…", "loading");
@@ -513,6 +575,7 @@ async function loadActiveTabText(forceRefresh = false) {
 
     const savedQuery = await DocumentIndexStorage.getSearchTerm(documentUrl);
     const savedResults = await DocumentIndexStorage.getSearchResults(documentUrl);
+    const savedSearchDurationMs = await DocumentIndexStorage.getSearchDuration(documentUrl);
     if (loadId !== currentLoadId) return;
     searchInput.value = savedQuery;
 
@@ -523,6 +586,10 @@ async function loadActiveTabText(forceRefresh = false) {
         try {
           restoreIndex(savedDocument, loadId);
           if (loadId !== currentLoadId) return;
+          searchDurationMs = savedSearchDurationMs;
+          searchTimingUnavailableLabel =
+            savedQuery && Array.isArray(savedResults) ? "Not recorded" : "Not run";
+          updateTimingDisplay();
           updateDocumentInfo(savedDocument.title || title, documentUrl);
           searchInput.disabled = false;
           refreshButton.disabled = false;
@@ -533,7 +600,7 @@ async function loadActiveTabText(forceRefresh = false) {
           if (savedQuery && Array.isArray(savedResults)) {
             renderResults(savedResults);
           } else if (savedQuery) {
-            await runSearch(savedQuery, false);
+            await runSearch(savedQuery);
           } else {
             showMessage("Search this saved document by a word prefix, wildcard, or phrase.");
           }

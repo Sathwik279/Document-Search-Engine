@@ -43,7 +43,7 @@ class StringBTree {
 
     // Returns the first index whose key is greater than or equal to the search value.
     // you can also see the same function like it finds the first insertion index if the element is not present in the array.
-    lowerBound(start, end, searchVal, keys) {
+    lowerBound(start,   end, searchVal, keys) {
         while (start <= end) {
             const mid = Math.floor(start + (end - start) / 2);
             if (keys[mid] < searchVal) {

@@ -35,6 +35,18 @@
         <span id="status-message">Loading document…</span>
       </div>
 
+      <section class="timing-panel" aria-label="Measured timings">
+        <div class="timing-item">
+          <span>Index build</span>
+          <strong id="index-duration">Not indexed</strong>
+        </div>
+        <div class="timing-item">
+          <span>Search</span>
+          <strong id="search-duration">Not run</strong>
+        </div>
+        <p class="timing-note">Build excludes extraction, serialization, and saving; restored indexes show their original build time. Search excludes rendering and saving.</p>
+      </section>
+
       <section class="search-section" aria-label="Search document">
         <label class="search-label" for="search-input">Search within this document</label>
         <div class="search-box">

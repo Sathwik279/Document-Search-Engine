@@ -134,18 +134,27 @@
     });
   }
 
-  async function saveSearchResults(url, query, results) {
+  async function saveSearchResults(url, query, results, searchDurationMs = null) {
     if (
       typeof url !== "string" ||
       typeof query !== "string" ||
-      !Array.isArray(results)
+      !Array.isArray(results) ||
+      (searchDurationMs !== null &&
+        (typeof searchDurationMs !== "number" ||
+          !Number.isFinite(searchDurationMs) ||
+          searchDurationMs < 0))
     ) {
       throw new TypeError("Search results must include a URL, query, and result array.");
     }
     const database = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(SEARCH_STORE, "readwrite");
-      transaction.objectStore(SEARCH_STORE).put({ url, query, results });
+      transaction.objectStore(SEARCH_STORE).put({
+        url,
+        query,
+        results,
+        searchDurationMs
+      });
       transaction.oncomplete = () => {
         database.close();
         resolve();
@@ -163,6 +172,12 @@
     getPageText,
     getSearchTerm: async (url) => (await readRecord(SEARCH_STORE, url))?.query || "",
     getSearchResults: async (url) => (await readRecord(SEARCH_STORE, url))?.results || null,
+    getSearchDuration: async (url) => {
+      const duration = (await readRecord(SEARCH_STORE, url))?.searchDurationMs;
+      return typeof duration === "number" && Number.isFinite(duration) && duration >= 0
+        ? duration
+        : null;
+    },
     saveDocument,
     saveSearchTerm,
     saveSearchResults
