@@ -1,13 +1,8 @@
 import StringBTree from "./btree.js";
 
   const SERIALIZATION_VERSION = 1;
-  const TERM_PATTERN = /^[a-z0-9]+$/;
 
   function getRotations(term) {
-
-    if (typeof term !== "string" || !TERM_PATTERN.test(term)) {
-      throw new TypeError("Permuterm terms must contain lowercase ASCII letters and digits.");
-    }
 
     let terminatedTerm = `${term}$`;
     const rotations = [];
