@@ -1,6 +1,5 @@
-(function exposePermutermIndex(global) {
+import StringBTree from "./btree.js";
 
-  const StringBTree = global.StringBTree || (typeof require === "function" ? require("./btree.js") : null);
   const SERIALIZATION_VERSION = 1;
   const TERM_PATTERN = /^[a-z0-9]+$/;
 
@@ -119,8 +118,4 @@
     }
   }
 
-  global.PermutermIndex = PermutermIndex;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = PermutermIndex;
-  }
-})(globalThis);
+export default PermutermIndex;

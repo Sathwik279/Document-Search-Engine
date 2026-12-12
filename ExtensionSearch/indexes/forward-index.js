@@ -1,7 +1,4 @@
-(function exposeForwardIndex(global) {
-  const SearchTokenizer =
-    global.SearchTokenizer ||
-    (typeof require === "function" ? require("../search/tokenizer.js") : null);
+import SearchTokenizer from "../search/tokenizer.js";
 
   class ForwardIndex {
     constructor() {
@@ -96,8 +93,4 @@
     }
   }
 
-  global.ForwardIndex = ForwardIndex;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = ForwardIndex;
-  }
-})(globalThis);
+export default ForwardIndex;

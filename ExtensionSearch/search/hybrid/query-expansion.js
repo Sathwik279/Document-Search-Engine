@@ -1,10 +1,5 @@
-(function exposeQueryExpansion(global) {
-  const SearchTokenizer =
-    global.SearchTokenizer ||
-    (typeof require === "function" ? require("../tokenizer.js") : null);
-  const Tfidf =
-    global.Tfidf ||
-    (typeof require === "function" ? require("./tfidf.js") : null);
+import SearchTokenizer from "../tokenizer.js";
+import Tfidf from "./tfidf.js";
 
   const DEFAULT_STOPWORDS = SearchTokenizer.DEFAULT_STOPWORDS;
 
@@ -196,8 +191,4 @@
     getRelatedTerms,
     search
   };
-  global.QueryExpansion = expansion;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = expansion;
-  }
-})(globalThis);
+export default expansion;

@@ -1,3 +1,18 @@
+import StringBTree from "./indexes/btree.js";
+import PermutermIndex from "./indexes/permuterm-index.js";
+import TrigramIndex from "./indexes/trigram-index.js";
+import ForwardIndex from "./indexes/forward-index.js";
+import SearchIndexBuilder from "./search/index-builder.js";
+import SearchQueryExecutor from "./search/query-executor.js";
+import Bm25 from "./search/hybrid/bm25.js";
+import Tfidf from "./search/hybrid/tfidf.js";
+import QueryExpansion from "./search/hybrid/query-expansion.js";
+import HybridSearch from "./search/hybrid/hybrid-search.js";
+import DocumentIndexStorage from "./index-storage.js";
+import PdfText from "./pdf-text.js";
+
+const pdfjsLib = globalThis.pdfjsLib;
+
 const statusElement = document.getElementById("status");
 const statusMessageElement = document.getElementById("status-message");
 const indexDurationElement = document.getElementById("index-duration");
@@ -48,8 +63,8 @@ function createLazyPageTextSource(url, pageCount) {
   };
 }
 
-if (globalThis.pdfjsLib) {
-  globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL(
+if (pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL(
     "pdfjs/pdf.worker.min.js"
   );
 }
@@ -495,7 +510,7 @@ async function isPdfStream(url) {
 }
 
 async function extractPdfText(url) {
-  if (!globalThis.pdfjsLib) {
+  if (!pdfjsLib) {
     throw new Error("PDF.js did not load. Reload the extension and try again.");
   }
 
@@ -509,7 +524,7 @@ async function extractPdfText(url) {
     throw new Error("The tab URL did not return a valid PDF file.");
   }
 
-  const pdf = await globalThis.pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
   const pageTexts = [];
 
   try {

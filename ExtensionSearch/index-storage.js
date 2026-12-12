@@ -1,4 +1,3 @@
-(function exposeDocumentIndexStorage(global) {
   const DATABASE_NAME = "active-tab-text-search";
   const DATABASE_VERSION = 3;
   const DOCUMENT_STORE = "documents";
@@ -167,7 +166,7 @@
     });
   }
 
-  global.DocumentIndexStorage = {
+  const DocumentIndexStorage = {
     getDocument: (url) => readRecord(DOCUMENT_STORE, url),
     getPageText,
     getSearchTerm: async (url) => (await readRecord(SEARCH_STORE, url))?.query || "",
@@ -182,4 +181,5 @@
     saveSearchTerm,
     saveSearchResults
   };
-})(globalThis);
+
+export default DocumentIndexStorage;

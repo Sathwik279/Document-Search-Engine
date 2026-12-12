@@ -1,8 +1,4 @@
-(function exposeSearchQueryExecutor(global) {
-  
-  const SearchTokenizer =
-    global.SearchTokenizer ||
-    (typeof require === "function" ? require("./tokenizer.js") : null);
+import SearchTokenizer from "./tokenizer.js";
 
   function getMatchingTerms(index, permutermIndex, pattern) {
     const wildcardIndex = pattern.indexOf("*");
@@ -265,8 +261,5 @@
   }
 
   const executor = { search, suggest, createSnippet };
-  global.SearchQueryExecutor = executor;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = executor;
-  }
-})(globalThis);
+
+export default executor;

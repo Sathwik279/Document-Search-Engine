@@ -41,7 +41,10 @@ content.js
 
 popup.html and popup.css
   Define the side panel UI: current document, extraction/index status, search
-  field, refresh control, result count, and page-grouped results.
+  field, refresh control, result count, and page-grouped results. popup.html
+  loads popup.js as an ES module, which imports first-party search, index,
+  storage, and PDF-text helpers. The bundled PDF.js library remains a classic
+  script and exposes pdfjsLib.
 
 pdf-text.js
   Reconstructs a searchable page string from PDF.js text items, honoring

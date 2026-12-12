@@ -1,7 +1,4 @@
-(function exposeBm25(global) {
-  const SearchTokenizer =
-    global.SearchTokenizer ||
-    (typeof require === "function" ? require("../tokenizer.js") : null);
+import SearchTokenizer from "../tokenizer.js";
 
   function inverseDocumentFrequency(documentCount, documentFrequency) {
     if (documentCount < 1 || documentFrequency < 1) return 0;
@@ -89,8 +86,4 @@
   }
 
   const bm25 = { search, inverseDocumentFrequency };
-  global.Bm25 = bm25;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = bm25;
-  }
-})(globalThis);
+export default bm25;

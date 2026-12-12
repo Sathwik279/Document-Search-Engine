@@ -1,4 +1,4 @@
-(function exposeHybridSearch(global) {
+
   function reciprocalRankFusion(rankings, options = {}) {
     if (!Array.isArray(rankings)) {
       throw new TypeError("Rankings must be an array.");
@@ -47,8 +47,4 @@
   }
 
   const hybrid = { reciprocalRankFusion };
-  global.HybridSearch = hybrid;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = hybrid;
-  }
-})(globalThis);
+export default hybrid;

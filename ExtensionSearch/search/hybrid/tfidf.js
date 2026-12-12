@@ -1,7 +1,4 @@
-(function exposeTfidf(global) {
-  const SearchTokenizer =
-    global.SearchTokenizer ||
-    (typeof require === "function" ? require("../tokenizer.js") : null);
+import SearchTokenizer from "../tokenizer.js";
 
   function inverseDocumentFrequency(documentCount, documentFrequency) {
     if (documentCount < 1 || documentFrequency < 1) return 0;
@@ -128,8 +125,4 @@
     search,
     sparseDot
   };
-  global.Tfidf = tfidf;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = tfidf;
-  }
-})(globalThis);
+export default tfidf;

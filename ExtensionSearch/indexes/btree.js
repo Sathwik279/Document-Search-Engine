@@ -627,12 +627,9 @@ StringBTree.Node = Node;
 StringBTree.InternalNode = InternalNode;
 StringBTree.LeafNode = LeafNode;
 
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = StringBTree;
-}
-if (typeof globalThis !== "undefined") {
-    globalThis.StringBTree = StringBTree;
-    globalThis.BTreeNode = Node;
-    globalThis.InternalNode = InternalNode;
-    globalThis.LeafNode = LeafNode;
-}
+export {
+    StringBTree as default,
+    Node as BTreeNode,
+    InternalNode,
+    LeafNode
+};
