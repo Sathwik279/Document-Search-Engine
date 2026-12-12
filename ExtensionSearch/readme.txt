@@ -78,6 +78,11 @@ search/query-executor.js
   results, preserves tokens that already match a prefix, and presents clickable
   corrected query alternatives in the side panel.
 
+search/hybrid/
+  Contains bm25.js, tfidf.js, query-expansion.js, and hybrid-search.js.
+  These ranked search methods share search/tokenizer.js but remain separate
+  from the shared index builder and query executor.
+
 indexes/
   Contains the individual search-index implementations. Currently it contains
   btree.js and permuterm-index.js. Phrase matching uses the term B-tree
@@ -169,7 +174,7 @@ results. Older saved records without timing data are shown as not recorded.
 Custom index and search hooks
 -----------------------------
 The search pipeline is split across search/tokenizer.js,
-search/index-builder.js, search/query-executor.js, and popup.js:
+search/index-builder.js, search/query-executor.js, search/hybrid/, and popup.js:
 
 Index initialization
   After a cache miss or explicit refresh, SearchIndexBuilder tokenizes each

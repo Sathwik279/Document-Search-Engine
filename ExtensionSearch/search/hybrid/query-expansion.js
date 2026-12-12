@@ -1,7 +1,7 @@
 (function exposeQueryExpansion(global) {
   const SearchTokenizer =
     global.SearchTokenizer ||
-    (typeof require === "function" ? require("./tokenizer.js") : null);
+    (typeof require === "function" ? require("../tokenizer.js") : null);
   const Tfidf =
     global.Tfidf ||
     (typeof require === "function" ? require("./tfidf.js") : null);

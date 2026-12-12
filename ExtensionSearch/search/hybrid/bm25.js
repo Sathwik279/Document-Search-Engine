@@ -1,7 +1,7 @@
 (function exposeBm25(global) {
   const SearchTokenizer =
     global.SearchTokenizer ||
-    (typeof require === "function" ? require("./tokenizer.js") : null);
+    (typeof require === "function" ? require("../tokenizer.js") : null);
 
   function inverseDocumentFrequency(documentCount, documentFrequency) {
     if (documentCount < 1 || documentFrequency < 1) return 0;
