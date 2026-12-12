@@ -6,23 +6,11 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((error
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "GET_ACTIVE_TAB") {
-    getActiveTabUrl()
-      .then(sendResponse)
-      .catch((error) => {
-        sendResponse({
-          ok: false,
-          error: error instanceof Error ? error.message : String(error)
-        });
-      });
-    return true;
-  }
-
   if (message?.type !== "EXTRACT_ACTIVE_TAB") {
     return false;
   }
 
-  extractActiveTabText()
+  extractActiveTabText(message.tabId)
     .then(sendResponse)
     .catch((error) => {
       sendResponse({
@@ -34,28 +22,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return true;
 });
 
-async function getActiveTabUrl() {
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    lastFocusedWindow: true
-  });
-
-  if (!tab?.url) {
-    return { ok: false, error: "Could not find the active tab URL." };
-  }
-
-  return { ok: true, url: tab.url, title: tab.title || "", tabId: tab.id };
-}
-
-async function extractActiveTabText() {
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    lastFocusedWindow: true
-  });
-
-  if (tab?.id === undefined) {
+async function extractActiveTabText(tabId) {
+  if (tabId === undefined) {
     return { ok: false, error: "Could not find the active tab." };
   }
+  const tab = await chrome.tabs.get(tabId);
 
   if (!tab.url || !/^https?:\/\//i.test(tab.url)) {
     return { ok: false, error: EXTRACTION_ERROR };

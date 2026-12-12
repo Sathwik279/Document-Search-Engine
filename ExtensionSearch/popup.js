@@ -569,23 +569,31 @@ async function loadActiveTabText(forceRefresh = false) {
   resultCountElement.textContent = "";
 
   try {
-    const tabResponse = await chrome.runtime.sendMessage({ type: "GET_ACTIVE_TAB" });
+    const [activeTab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true
+    });
     if (loadId !== currentLoadId) return;
-    if (!tabResponse?.ok || typeof tabResponse.url !== "string") {
-      throw new Error(tabResponse?.error || "Could not determine the active tab URL.");
+    if (!activeTab || activeTab.id === undefined) {
+      throw new Error("Could not find the active tab in this window.");
+    }
+    if (typeof activeTab.url !== "string") {
+      throw new Error(
+        "Cannot access the active tab URL. Switch to an HTTP(S) webpage or PDF."
+      );
     }
 
-    const url = new URL(tabResponse.url);
+    const url = new URL(activeTab.url);
     const isWebUrl = url.protocol === "http:" || url.protocol === "https:";
-    const isLocalPdfUrl = url.protocol === "file:" && isPdfUrl(tabResponse.url);
+    const isLocalPdfUrl = url.protocol === "file:" && isPdfUrl(activeTab.url);
     if (!isWebUrl && !isLocalPdfUrl) {
       throw new Error("Open an HTTP(S) webpage or PDF before using text search.");
     }
 
-    const documentUrl = getDocumentUrl(tabResponse.url);
+    const documentUrl = getDocumentUrl(activeTab.url);
     activeDocumentUrl = documentUrl;
-    activeTabId = tabResponse.tabId;
-    const title = tabResponse.title || url.hostname || url.pathname;
+    activeTabId = activeTab.id;
+    const title = activeTab.title || url.hostname || url.pathname;
     updateDocumentInfo(title, documentUrl);
 
     const savedQuery = await DocumentIndexStorage.getSearchTerm(documentUrl);
@@ -632,11 +640,14 @@ async function loadActiveTabText(forceRefresh = false) {
 
     setStatus("Extracting and indexing document…", "loading");
     let pageTexts;
-    if (isPdfUrl(tabResponse.url) || (isWebUrl && await isPdfStream(tabResponse.url))) {
+    if (isPdfUrl(activeTab.url) || (isWebUrl && await isPdfStream(activeTab.url))) {
       if (loadId !== currentLoadId) return;
-      pageTexts = await extractPdfText(tabResponse.url);
+      pageTexts = await extractPdfText(activeTab.url);
     } else {
-      const response = await chrome.runtime.sendMessage({ type: "EXTRACT_ACTIVE_TAB" });
+      const response = await chrome.runtime.sendMessage({
+        type: "EXTRACT_ACTIVE_TAB",
+        tabId: activeTabId
+      });
       if (loadId !== currentLoadId) return;
       if (!response?.ok || typeof response.text !== "string") {
         throw new Error(response?.error || "The active tab did not provide readable text.");
