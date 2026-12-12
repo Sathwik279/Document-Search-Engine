@@ -1,14 +1,8 @@
-(function exposePermutermIndex(global) {
+import StringBTree from "./btree.js";
 
-  const StringBTree = global.StringBTree || (typeof require === "function" ? require("./btree.js") : null);
   const SERIALIZATION_VERSION = 1;
-  const TERM_PATTERN = /^[a-z0-9]+$/;
 
   function getRotations(term) {
-
-    if (typeof term !== "string" || !TERM_PATTERN.test(term)) {
-      throw new TypeError("Permuterm terms must contain lowercase ASCII letters and digits.");
-    }
 
     let terminatedTerm = `${term}$`;
     const rotations = [];
@@ -43,19 +37,14 @@
 
     prefixSearch(prefix) {
 
-      if (typeof prefix !== "string") {
-        throw new TypeError("Permuterm prefix must be a string.");
-      }
-
       return this.tree.prefixSearch(prefix).map(({ key }) => {
+        
         const term = this.termByRotation.get(key);
 
-        if (term === undefined) {
-          throw new TypeError("Permuterm index is missing a rotation mapping.");
-        }
-
         return { key, term };
+        
       });
+
     }
 
     serialize() {
@@ -119,8 +108,4 @@
     }
   }
 
-  global.PermutermIndex = PermutermIndex;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = PermutermIndex;
-  }
-})(globalThis);
+export default PermutermIndex;

@@ -1,7 +1,4 @@
-(function exposeSearchTokenizer(global) {
-
-
-
+  
   function* tokenizePage(text) {
     if (typeof text !== "string") {
       throw new TypeError("Page text must be a string.");
@@ -60,7 +57,6 @@
   }
 
 
-
   const tokenizer = {
     DEFAULT_STOPWORDS,
     removeStopwords,
@@ -68,12 +64,5 @@
     tokenizeQuery,
     tokenizeWithoutStopwords
   };
-  global.SearchTokenizer = tokenizer;
 
-
-  
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = tokenizer;
-  }
-  
-})(globalThis);
+export default tokenizer;

@@ -1,19 +1,8 @@
-(function exposeSearchIndexBuilder(global) {
-  const StringBTree =
-    global.StringBTree ||
-    (typeof require === "function" ? require("../indexes/btree.js") : null);
-  const PermutermIndex =
-    global.PermutermIndex ||
-    (typeof require === "function" ? require("../indexes/permuterm-index.js") : null);
-  const SearchTokenizer =
-    global.SearchTokenizer ||
-    (typeof require === "function" ? require("./tokenizer.js") : null);
-  const TrigramIndex =
-    global.TrigramIndex ||
-    (typeof require === "function" ? require("../indexes/trigram-index.js") : null);
-  const ForwardIndex =
-    global.ForwardIndex ||
-    (typeof require === "function" ? require("../indexes/forward-index.js") : null);
+import StringBTree from "../indexes/btree.js";
+import PermutermIndex from "../indexes/permuterm-index.js";
+import SearchTokenizer from "./tokenizer.js";
+import TrigramIndex from "../indexes/trigram-index.js";
+import ForwardIndex from "../indexes/forward-index.js";
 
   async function build(pageTexts, options = {}) {
     if (
@@ -79,8 +68,5 @@
   }
 
   const builder = { build };
-  global.SearchIndexBuilder = builder;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = builder;
-  }
-})(globalThis);
+
+export default builder;

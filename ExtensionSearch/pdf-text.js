@@ -1,4 +1,3 @@
-(function exposePdfText(global) {
   function extractPageText(items) {
     const parts = [];
 
@@ -22,8 +21,6 @@
     );
   }
 
-  global.PdfText = { extractPageText };
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = global.PdfText;
-  }
-})(globalThis);
+const PdfText = { extractPageText };
+
+export default PdfText;

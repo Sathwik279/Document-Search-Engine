@@ -43,7 +43,7 @@ class StringBTree {
 
     // Returns the first index whose key is greater than or equal to the search value.
     // you can also see the same function like it finds the first insertion index if the element is not present in the array.
-    lowerBound(start, end, searchVal, keys) {
+    lowerBound(start,   end, searchVal, keys) {
         while (start <= end) {
             const mid = Math.floor(start + (end - start) / 2);
             if (keys[mid] < searchVal) {
@@ -129,36 +129,34 @@ class StringBTree {
 
     _insert(currNode, insVal, posting) {
 
-        let node = currNode;
-
         // Root is leaf and needs splitting
-        if (node.isLeaf && this.root === currNode) {
+        if (currNode.isLeaf && this.root === currNode) {
 
             // if there is space
 
                 // here in this if case the insVal is already there we need to append the posting thats it
-            let idx = this.lowerBound(0, node.numKeys - 1, insVal, node.keys);
-            if (idx < node.numKeys && node.keys[idx] === insVal) { 
-                this._appendPosting(node.postings[idx], posting);
+            let idx = this.lowerBound(0, currNode.numKeys - 1, insVal, currNode.keys);
+            if (idx < currNode.numKeys && currNode.keys[idx] === insVal) {
+                this._appendPosting(currNode.postings[idx], posting);
                 return { retInsVal: null, retNode: null };
             }
 
-                // this insertIntoNode has appendPostings seperate before that we need to insert the insVal
-            if (node.numKeys < 2 * this.order) {
-                this.insertIntoNode(node, insVal, -1, null, posting);
+                // this insertIntoNode has appendPostings inside, before that we need to insert the insVal
+            if (currNode.numKeys < 2 * this.order) {
+                this.insertIntoNode(currNode, insVal, -1, null, posting);
                 return { retInsVal: null, retNode: null };
             }
 
             // if there is no space
 
-            this.insertIntoNode(node, insVal, -1, null, posting);
-            let upMid = Math.floor(node.numKeys / 2);
-            let newRoot = this.initNode(node.keys[upMid], false);
-            let newSibling = this.initNodeFromSlice(node, upMid, 2 * this.order, true);
-            newSibling.nextLeaf = node.nextLeaf;
-            node.nextLeaf = newSibling;
-            this.cleanUpStale(node, upMid, 2 * this.order);
-            node.numKeys = upMid;
+            this.insertIntoNode(currNode, insVal, -1, null, posting);
+            let upMid = Math.floor(currNode.numKeys / 2);
+            let newRoot = this.initNode(currNode.keys[upMid], false);
+            let newSibling = this.initNodeFromSlice(currNode, upMid, 2 * this.order, true);
+            newSibling.nextLeaf = currNode.nextLeaf;
+            currNode.nextLeaf = newSibling;
+            this.cleanUpStale(currNode, upMid, 2 * this.order);
+            currNode.numKeys = upMid;
             newRoot.pointers[0] = currNode;
             newRoot.pointers[1] = newSibling;
             this.root = newRoot;
@@ -167,62 +165,62 @@ class StringBTree {
         }
 
         // General leaf node insertion
-        if (node.isLeaf) {
-            let idx = this.lowerBound(0, node.numKeys - 1, insVal, node.keys);
+        if (currNode.isLeaf) {
+            let idx = this.lowerBound(0, currNode.numKeys - 1, insVal, currNode.keys);
 
             // if there is space
 
                 // here in this if case the insVal is already there we need to append the posting thats it
-            if (idx < node.numKeys && node.keys[idx] === insVal) {
-                this._appendPosting(node.postings[idx], posting);
+            if (idx < currNode.numKeys && currNode.keys[idx] === insVal) {
+                this._appendPosting(currNode.postings[idx], posting);
                 return { retInsVal: null, retNode: null };
             }
                 // this insertIntoNode has appendPostings seperate before that we need to insert the insVal
-            if (node.numKeys < 2 * this.order) {
-                this.insertIntoNode(node, insVal, idx, null, posting);
+            if (currNode.numKeys < 2 * this.order) {
+                this.insertIntoNode(currNode, insVal, idx, null, posting);
                 return { retInsVal: null, retNode: null };
             }
 
             // if there is no space
 
-            this.insertIntoNode(node, insVal, idx, null, posting);
-            let upMid = Math.floor(node.numKeys / 2);
-            let newSibling = this.initNodeFromSlice(node, upMid, 2 * this.order, true);
+            this.insertIntoNode(currNode, insVal, idx, null, posting);
+            let upMid = Math.floor(currNode.numKeys / 2);
+            let newSibling = this.initNodeFromSlice(currNode, upMid, 2 * this.order, true);
             newSibling.isLeaf = true;
-            newSibling.nextLeaf = node.nextLeaf;
-            node.nextLeaf = newSibling;
-            this.cleanUpStale(node, upMid, 2 * this.order);
+            newSibling.nextLeaf = currNode.nextLeaf;
+            currNode.nextLeaf = newSibling;
+            this.cleanUpStale(currNode, upMid, 2 * this.order);
 
-            node.numKeys = upMid;
+            currNode.numKeys = upMid;
             return { retInsVal: newSibling.keys[0], retNode: newSibling };
         }
 
         // Internal node recursive traversal & splitting
-        let recIdx = this.lowerBound(0, node.numKeys - 1, insVal, node.keys);
+        let recIdx = this.lowerBound(0, currNode.numKeys - 1, insVal, currNode.keys);
         
 
         // this is the core selection tranversal
         // if equals go right(idx+1) else go left(same idx)
-        if (recIdx < node.numKeys && node.keys[recIdx] === insVal) { 
+        if (recIdx < currNode.numKeys && currNode.keys[recIdx] === insVal) {
             recIdx += 1;
         }
         
-        let res = this._insert(node.pointers[recIdx], insVal, posting);
+        let res = this._insert(currNode.pointers[recIdx], insVal, posting);
         let retInsVal = res.retInsVal;
         let retNode = res.retNode;
 
         if (retNode !== null) {
-            if (node.numKeys < 2 * this.order) {
-                this.insertIntoNode(node, retInsVal, recIdx, retNode);
+            if (currNode.numKeys < 2 * this.order) {
+                this.insertIntoNode(currNode, retInsVal, recIdx, retNode);
                 return { retInsVal: null, retNode: null };
             }
 
-            this.insertIntoNode(node, retInsVal, recIdx, retNode);
-            let upMid = Math.floor(node.numKeys / 2);
-            let newInsVal = node.keys[upMid];
-            let newSibling = this.initNodeFromSlice(node, upMid + 1, 2 * this.order, false);
+            this.insertIntoNode(currNode, retInsVal, recIdx, retNode);
+            let upMid = Math.floor(currNode.numKeys / 2);
+            let newInsVal = currNode.keys[upMid];
+            let newSibling = this.initNodeFromSlice(currNode, upMid + 1, 2 * this.order, false);
             newSibling.isLeaf = false;
-            node.numKeys = upMid;
+            currNode.numKeys = upMid;
 
             // this case if when we came till the root splitting the below nodes but in root also no space is there
             if (currNode === this.root) {
@@ -239,18 +237,6 @@ class StringBTree {
     }
 
     insert(insVal, posting) {
-        if (
-            posting !== null &&
-            posting !== undefined &&
-            (!Number.isInteger(posting?.page) ||
-                posting.page < 1 ||
-                !Number.isInteger(posting.position) ||
-                posting.position < 0 ||
-                !Number.isInteger(posting.ordinal) ||
-                posting.ordinal < 0)
-        ) {
-            throw new TypeError("Posting must include a positive page and nonnegative position and ordinal.");
-        }
         if (this.root === null) {
             this.root = this.initNode(insVal, true);
             if (posting !== null && posting !== undefined) {
@@ -463,24 +449,14 @@ class StringBTree {
             posting.ordinal >= 0
         ) {
             const lastPosting = postings[postings.length - 1];
-            if (
-                lastPosting?.page === posting.page &&
-                lastPosting.positions instanceof Uint32Array &&
-                lastPosting.ordinals instanceof Uint32Array
-            ) {
-                const positions = new Uint32Array(lastPosting.positions.length + 1);
-                positions.set(lastPosting.positions);
-                positions[positions.length - 1] = posting.position;
-                const ordinals = new Uint32Array(lastPosting.ordinals.length + 1);
-                ordinals.set(lastPosting.ordinals);
-                ordinals[ordinals.length - 1] = posting.ordinal;
-                lastPosting.positions = positions;
-                lastPosting.ordinals = ordinals;
+            if (lastPosting?.page === posting.page) {
+                lastPosting.positions.push(posting.position);
+                lastPosting.ordinals.push(posting.ordinal);
             } else {
                 postings.push({
                     page: posting.page,
-                    positions: Uint32Array.of(posting.position),
-                    ordinals: Uint32Array.of(posting.ordinal)
+                    positions: [posting.position],
+                    ordinals: [posting.ordinal]
                 });
             }
             return;
@@ -554,8 +530,8 @@ class StringBTree {
             if (page > 0xffffffff) {
                 throw new TypeError("Stored delta posting data is invalid.");
             }
-            const positions = new Uint32Array(valueCount);
-            const ordinals = new Uint32Array(valueCount);
+            const positions = [];
+            const ordinals = [];
             let previousPosition = 0;
             let previousOrdinal = 0;
             for (let index = 0; index < valueCount; index += 1) {
@@ -570,7 +546,7 @@ class StringBTree {
                 if (previousPosition > 0xffffffff) {
                     throw new TypeError("Stored delta posting data is invalid.");
                 }
-                positions[index] = previousPosition;
+                positions.push(previousPosition);
             }
             for (let index = 0; index < valueCount; index += 1) {
                 if (dataIndex >= serialized.data.length) {
@@ -584,7 +560,7 @@ class StringBTree {
                 if (previousOrdinal > 0xffffffff) {
                     throw new TypeError("Stored delta posting data is invalid.");
                 }
-                ordinals[index] = previousOrdinal;
+                ordinals.push(previousOrdinal);
             }
             postings.push({ page, positions, ordinals });
             previousPage = page;
@@ -627,12 +603,9 @@ StringBTree.Node = Node;
 StringBTree.InternalNode = InternalNode;
 StringBTree.LeafNode = LeafNode;
 
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = StringBTree;
-}
-if (typeof globalThis !== "undefined") {
-    globalThis.StringBTree = StringBTree;
-    globalThis.BTreeNode = Node;
-    globalThis.InternalNode = InternalNode;
-    globalThis.LeafNode = LeafNode;
-}
+export {
+    StringBTree as default,
+    Node as BTreeNode,
+    InternalNode,
+    LeafNode
+};

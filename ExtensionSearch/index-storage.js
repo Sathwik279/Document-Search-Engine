@@ -1,4 +1,3 @@
-(function exposeDocumentIndexStorage(global) {
   const DATABASE_NAME = "active-tab-text-search";
   const DATABASE_VERSION = 3;
   const DOCUMENT_STORE = "documents";
@@ -58,15 +57,31 @@
       throw new TypeError("Document records must include page text strings.");
     }
     const database = await openDatabase();
+    const { pageTexts, ...documentRecord } = record;
     const payloadToSave = {
-      ...record,
-      pageCount: record.pageTexts.length
+      ...documentRecord,
+      pageCount: pageTexts.length
     };
     return new Promise((resolve, reject) => {
       const transaction = database.transaction([DOCUMENT_STORE, PAGE_STORE], "readwrite");
       transaction.objectStore(DOCUMENT_STORE).put(payloadToSave);
       const pageStore = transaction.objectStore(PAGE_STORE);
-      record.pageTexts.forEach((text, index) => {
+      const pagePrefix = `${record.url}#`;
+      const stalePages = pageStore.openCursor(
+        IDBKeyRange.bound(pagePrefix, `${pagePrefix}\uffff`)
+      );
+      stalePages.onsuccess = () => {
+        const cursor = stalePages.result;
+        if (!cursor) return;
+        if (
+          cursor.value.url === record.url &&
+          cursor.value.page > pageTexts.length
+        ) {
+          cursor.delete();
+        }
+        cursor.continue();
+      };
+      pageTexts.forEach((text, index) => {
         pageStore.put({
           id: `${record.url}#${index + 1}`,
           url: record.url,
@@ -118,18 +133,27 @@
     });
   }
 
-  async function saveSearchResults(url, query, results) {
+  async function saveSearchResults(url, query, results, searchDurationMs = null) {
     if (
       typeof url !== "string" ||
       typeof query !== "string" ||
-      !Array.isArray(results)
+      !Array.isArray(results) ||
+      (searchDurationMs !== null &&
+        (typeof searchDurationMs !== "number" ||
+          !Number.isFinite(searchDurationMs) ||
+          searchDurationMs < 0))
     ) {
       throw new TypeError("Search results must include a URL, query, and result array.");
     }
     const database = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(SEARCH_STORE, "readwrite");
-      transaction.objectStore(SEARCH_STORE).put({ url, query, results });
+      transaction.objectStore(SEARCH_STORE).put({
+        url,
+        query,
+        results,
+        searchDurationMs
+      });
       transaction.oncomplete = () => {
         database.close();
         resolve();
@@ -142,13 +166,20 @@
     });
   }
 
-  global.DocumentIndexStorage = {
+  const DocumentIndexStorage = {
     getDocument: (url) => readRecord(DOCUMENT_STORE, url),
     getPageText,
     getSearchTerm: async (url) => (await readRecord(SEARCH_STORE, url))?.query || "",
     getSearchResults: async (url) => (await readRecord(SEARCH_STORE, url))?.results || null,
+    getSearchDuration: async (url) => {
+      const duration = (await readRecord(SEARCH_STORE, url))?.searchDurationMs;
+      return typeof duration === "number" && Number.isFinite(duration) && duration >= 0
+        ? duration
+        : null;
+    },
     saveDocument,
     saveSearchTerm,
     saveSearchResults
   };
-})(globalThis);
+
+export default DocumentIndexStorage;

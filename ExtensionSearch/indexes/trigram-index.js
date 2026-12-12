@@ -1,6 +1,3 @@
-(function exposeTrigramIndex(global) {
-
-
   const SERIALIZATION_VERSION = 1;
   const TERM_PATTERN = /^[a-z0-9]+$/;
 
@@ -116,8 +113,4 @@
     }
   }
 
-  global.TrigramIndex = TrigramIndex;
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = TrigramIndex;
-  }
-})(globalThis);
+export default TrigramIndex;

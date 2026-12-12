@@ -8,8 +8,8 @@ text from the active tab. PDF files are downloaded from their tab URL and
 parsed locally with PDF.js, avoiding dependence on Chrome's built-in PDF
 viewer DOM. Other HTTP(S) webpages are read by an injected content script.
 
-The extension builds an in-memory term B-tree, permuterm B-tree, and trigram
-index, then persists the serialized indexes, page text records, and the last search
+The extension builds in-memory term, permuterm, trigram, and forward indexes,
+then persists the serialized indexes, page text records, and the last search
 term in IndexedDB. Reopening the side panel for the same document restores its
 indexes without extracting or tokenizing the document again. A refresh button
 explicitly rebuilds the saved indexes.
@@ -31,8 +31,7 @@ background.js
     returns its URL.
   - `EXTRACT_ACTIVE_TAB` injects content.js into an HTTP(S) active tab and
     requests its readable page text.
-  Errors are returned to the side panel rather than treated as successful
-  extraction.
+ 
 
 content.js
   Reads text from the active webpage. If `.textLayer` elements are present,
@@ -42,7 +41,10 @@ content.js
 
 popup.html and popup.css
   Define the side panel UI: current document, extraction/index status, search
-  field, refresh control, result count, and page-grouped results.
+  field, refresh control, result count, and page-grouped results. popup.html
+  loads popup.js as an ES module, which imports first-party search, index,
+  storage, and PDF-text helpers. The bundled PDF.js library remains a classic
+  script and exposes pdfjsLib.
 
 pdf-text.js
   Reconstructs a searchable page string from PDF.js text items, honoring
@@ -64,11 +66,6 @@ search/tokenizer.js
   lowercases them consistently. Each document token includes its zero-based
   character position and zero-based token ordinal within its page.
 
-indexes/trigram-index.js
-  Indexes every unique term by character trigrams (n = 3). When a query has no
-  results, shared trigram postings form a candidate subset; terms with a Jaccard
-  coefficient below 0.2 are discarded before bounded edit-distance ranking.
-
 search/index-builder.js
   Builds the term B-tree, permuterm index, and trigram index from page text
   using SearchTokenizer. It groups each token's character positions and
@@ -84,12 +81,22 @@ search/query-executor.js
   results, preserves tokens that already match a prefix, and presents clickable
   corrected query alternatives in the side panel.
 
+search/hybrid/
+  Contains bm25.js, tfidf.js, query-expansion.js, and hybrid-search.js.
+  These ranked search methods share search/tokenizer.js but remain separate
+  from the shared index builder and query executor.
+
 indexes/
   Contains the individual search-index implementations. Currently it contains
   btree.js and permuterm-index.js. Phrase matching uses the term B-tree
   postings' token ordinals. The permuterm index resolves one-star wildcard
   patterns to candidate terms; the term B-tree then supplies their postings.
   The trigram candidate index is implemented in indexes/trigram-index.js.
+
+indexes/trigram-index.js
+  Indexes every unique term by character trigrams (n = 3). When a query has no
+  results, shared trigram postings form a candidate subset; terms with a Jaccard
+  coefficient below 0.2 are discarded before bounded edit-distance ranking.
 
 indexes/btree.js
   Defines StringBTree and its node structure. The configurable order controls
@@ -156,10 +163,21 @@ Extraction flow
    that document. The toolbar button opens the side panel; the refresh button
    extracts and indexes the current document again.
 
+Performance timings
+-------------------
+The side panel reports the wall-clock time for building the in-memory indexes
+and for processing each search query. Index build time excludes document
+extraction, index serialization, and IndexedDB saving; when an index is
+restored, its original build time is shown. Search time includes query
+processing and any spelling suggestion calculation, but excludes result
+rendering and saving search results. Durations use the browser's
+`performance.now()` clock and are saved locally with the index or search
+results. Older saved records without timing data are shown as not recorded.
+
 Custom index and search hooks
 -----------------------------
 The search pipeline is split across search/tokenizer.js,
-search/index-builder.js, search/query-executor.js, and popup.js:
+search/index-builder.js, search/query-executor.js, search/hybrid/, and popup.js:
 
 Index initialization
   After a cache miss or explicit refresh, SearchIndexBuilder tokenizes each
@@ -339,9 +357,8 @@ Permissions, privacy, and limitations
   existing documents. An informational console message about an older index
   means it is being rebuilt; it is not itself an indexing failure.
 - Very large PDFs can still require substantial memory while PDF.js parses the
-  document, but restored searches lazy-load only matched page text for snippets. The
-  bundled stress fixture has 6,061 pages; allow indexing time and avoid
-  refreshing it repeatedly if the browser reports memory pressure.
+  document, but restored searches lazy-load only matched page text for snippets.
+  Large documents may take longer to index and use more browser memory.
 - Ordinary pages must expose readable text in the DOM. Chrome does not allow
   extension scripts on some browser-internal or restricted pages.
 - To open local PDFs, enable the extension's "Allow access to file URLs"
@@ -356,34 +373,3 @@ Permissions, privacy, and limitations
 - There is no index-management screen in the current UI. Removing the
   extension/browser profile data removes its local IndexedDB records.
 
-Load and test in Chrome
------------------------
-1. Open chrome://extensions and enable Developer mode.
-2. Select "Load unpacked" and choose the ExtensionSearch folder. On Chrome
-   114+, the extension action opens the side panel.
-3. Open a text-based webpage or PDF in a tab and click the extension icon.
-4. Wait for the status to say the index is saved, then enter a word prefix,
-   one-star wildcard pattern (`ca*`, `*at`, or `c*t`), or a multi-word phrase.
-   Phrase words may be prefixes or include the single wildcard. Results show
-   matching pages and occurrence snippets; results are not ranked.
-5. Close and reopen the side panel for that document to restore the saved
-   index and previous search. Use the refresh icon to rebuild after the source
-   document changes.
-
-After changing extension files, reload the unpacked extension from
-chrome://extensions before testing the changes.
-
-Troubleshooting
----------------
-- A message that Chrome did not allow reading the page usually means the tab
-  is browser-internal/restricted or the webpage does not expose readable DOM
-  text. Try a normal webpage or a direct PDF URL.
-- A PDF download error can mean the server blocks extension access, requires
-  authentication, or does not expose a PDF response at that URL.
-- "The tab URL did not return a valid PDF file" means the URL returned data
-  without a PDF signature.
-- "No selectable text was found" means the PDF may be scanned/image-only.
-- If IndexedDB cannot be opened or saved, the panel displays an error rather
-  than claiming the index or search term was persisted.
-- If the side panel reports a search error, check that each result includes a
-  string `snippet` and that the result collection is an array.
