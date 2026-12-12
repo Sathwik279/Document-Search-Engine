@@ -2,17 +2,16 @@ import SearchTokenizer from "./tokenizer.js";
 
 function getMatchingTerms(index, permutermIndex, queryToken) {
   const wildcardIndex = queryToken.indexOf("*");
-  if (wildcardIndex === -1) {
-    return index.prefixSearch(queryToken);
+  if (wildcardIndex === -1 || wildcardIndex === queryToken.length - 1) {
+    const prefix = wildcardIndex === -1
+      ? queryToken
+      : queryToken.slice(0, wildcardIndex);
+    return index.prefixSearch(prefix);
   }
 
   const left = queryToken.slice(0, wildcardIndex);
   const right = queryToken.slice(wildcardIndex + 1);
-  if (right === "" && left !== "") {
-    return index.prefixSearch(left);
-  }
-
-  const permutermPrefix = right === "" && left === "" ? "$" : `${right}$${left}`;
+  const permutermPrefix = `${right}$${left}`;
   return permutermIndex.prefixSearch(permutermPrefix).map(({ term }) => ({
     key: term,
     postings: index.search(term)
@@ -111,6 +110,7 @@ function createSnippet(pageText, occurrence) {
 }
 
 function search(index, permutermIndex, pageTexts, query, options = {}) {
+  
   const queryTokens = SearchTokenizer.tokenizeQuery(query, { allowWildcards: true });
   const wildcardCount = (query.match(/\*/g) || []).length;
   if (wildcardCount > 1) {

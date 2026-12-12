@@ -37,19 +37,14 @@ import StringBTree from "./btree.js";
 
     prefixSearch(prefix) {
 
-      if (typeof prefix !== "string") {
-        throw new TypeError("Permuterm prefix must be a string.");
-      }
-
       return this.tree.prefixSearch(prefix).map(({ key }) => {
+        
         const term = this.termByRotation.get(key);
 
-        if (term === undefined) {
-          throw new TypeError("Permuterm index is missing a rotation mapping.");
-        }
-
         return { key, term };
+        
       });
+
     }
 
     serialize() {

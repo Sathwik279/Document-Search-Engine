@@ -1,3 +1,4 @@
+  
   function* tokenizePage(text) {
     if (typeof text !== "string") {
       throw new TypeError("Page text must be a string.");
@@ -54,7 +55,6 @@
     const tokens = tokenizeQuery(query, options);
     return removeStopwords(tokens, options.stopwords);
   }
-
 
 
   const tokenizer = {
