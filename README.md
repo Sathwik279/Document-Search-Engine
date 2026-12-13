@@ -13,16 +13,16 @@ The Exact mode supports phrases, prefixes, and a single `*` wildcard. BM25, TF-I
 
 ## Benchmarks
 
-The figures below compare a linear scan with the cost of building the index and then running a search. These are the supplied benchmark results; actual timings depend on the device and document.
+The figures below compare searching with Chrome's default PDF search against this extension's index-build time and search time after indexing. These are the supplied benchmark results; actual timings depend on the device and document.
 
-| Corpus | Linear scan | Index build | Search after indexing |
+| Corpus | Chrome default PDF search | Extension index build | Extension search after indexing |
 | --- | ---: | ---: | ---: |
 | 100K words | 9 s | 1.66 s | 0 ms |
 | 250K words | 51 s | 3 s | 0 ms |
 | 500K words | 4 min 11 s | 6 s | 100 ms |
 | 1M words | 20 min | 12 s | 100 ms |
 
-At 1M words, the reported 100 ms indexed search is about 12,000x faster than the 20-minute linear scan. Index build is a one-time cost per document unless you refresh it; extraction and saving are not included in the build times.
+At 1M words, the reported 100 ms indexed search is about 12,000x faster than Chrome's 20-minute default PDF search. Index build is a one-time cost per document unless you refresh it; extraction and saving are not included in the build times.
 
 ## Try it
 
