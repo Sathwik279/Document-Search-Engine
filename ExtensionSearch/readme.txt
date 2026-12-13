@@ -25,12 +25,10 @@ manifest.json
   toolbar side panel. Chrome 114 or later is required.
 
 background.js
-  Configures the toolbar action to open the side panel and handles two
-  extension-page messages:
-  - `GET_ACTIVE_TAB` queries the active tab in the last-focused window and
-    returns its URL.
-  - `EXTRACT_ACTIVE_TAB` injects content.js into an HTTP(S) active tab and
-    requests its readable page text.
+  Configures the toolbar action to open the side panel and handles the
+  `EXTRACT_ACTIVE_TAB` message. The side panel selects the active tab in its
+  current window and sends the tab ID; the service worker injects content.js
+  into that HTTP(S) tab and requests its readable page text.
  
 
 content.js
@@ -73,13 +71,23 @@ search/index-builder.js
   indexing jobs. It returns the in-memory indexes and character/word counts;
   popup.js owns persistence and cancellation.
 
+search/search.js
+  Implements exact search: resolves prefix and one-star wildcard query tokens,
+  and collects postings.
+
+search/phrase-matcher.js
+  Checks whether query-token candidates occur at consecutive token ordinals on
+  the same page and groups matching occurrences by page.
+
+search/result-formatter.js
+  Formats page results and snippets. Metadata-only searches do not load page
+  text; snippet text can be loaded lazily for matched pages.
+
 search/query-executor.js
-  Resolves prefix and one-star wildcard query tokens to terms, fetches their
-  postings from the term index and checks phrase adjacency. It does not rank
-  results; pages are returned in ascending page-number order. Metadata-only
-  searches do not load page text. Its spelling-suggestion path runs only when a query has no
-  results, preserves tokens that already match a prefix, and presents clickable
-  corrected query alternatives in the side panel.
+  Exposes the existing search API by integrating search/search.js with the
+  spelling-suggestion path. Suggestions run only when a query has no results,
+  preserve tokens that already match a prefix, and provide corrected query
+  alternatives to the side panel.
 
 search/hybrid/
   Contains bm25.js, tfidf.js, query-expansion.js, and hybrid-search.js.
@@ -102,8 +110,8 @@ indexes/btree.js
   Defines StringBTree and its node structure. The configurable order controls
   the maximum number of keys per node (2 * order).   insertion keeps string keys
   sorted, groups each term's character positions and token ordinals by page,
-  and splits overflowing nodes. Posting positions and ordinals use Uint32Array
-  buffers in memory; serialization packs each term's page posting list into one
+  and splits overflowing nodes. Posting positions and ordinals use growable
+  arrays in memory; serialization packs each term's page posting list into one
   delta-encoded posting stream. `search(key)` returns page posting groups for
   an exact key; `prefixSearch(prefix)` returns matching terms and their
   postings. `serialize()` and `StringBTree.deserialize(data)` convert the
@@ -130,8 +138,8 @@ Extraction flow
 ---------------
 1. Opening the side panel calls `loadActiveTabText()` and displays the loading
    indicator.
-2. The side panel asks background.js for the active tab URL. Only HTTP(S) pages and
-   local file URLs ending in `.pdf` are accepted.
+2. The side panel queries the active tab in its current window. Only HTTP(S)
+   pages and local file URLs ending in `.pdf` are accepted.
 3. The document URL without its fragment is used as its IndexedDB cache key.
    Unless the user requests a refresh, the extension first checks IndexedDB
    for saved page text and serialized indexes. Valid saved indexes are restored
@@ -151,8 +159,9 @@ Extraction flow
    that page's PDF.js resources before proceeding.
    A PDF with no selectable text (for example, an image-only scan without OCR)
    cannot provide text through this process.
-7. For a non-PDF HTTP(S) page, the side panel asks background.js to inject
-   content.js and return text exposed in the page DOM.
+7. For a non-PDF HTTP(S) page, the side panel sends the selected tab ID to
+   background.js, which injects content.js and returns text exposed in the page
+   DOM.
 8. On success, each page string is tokenized. For every term the tree stores
    its 1-based page number and arrays of character start offsets and token
    ordinals, grouped by page. Indexing yields periodically so the side
